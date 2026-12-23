@@ -45,14 +45,7 @@
     o.em.style.transform = `scaleX(${q.n ? Math.min(1, S.money / q.cost) : 0})`;
     return ok;
   };
-  // Les menus prennent la teinte de la couche traversée. Jaune, rose et bleu restent réservés aux achats.
-  let tint = null;
-  const theme = () => {
-    const l = Core.layer(Math.max(0, S.front)); if (l === tint) return; tint = l;
-    for (const [k, v] of [['--fond', l.bg], ['--lilas', View.mix(l.c, '#ffffff', .8)], ['--trait', View.mix(l.c, '#ffffff', .52)], ['--carte', View.mix(l.c, '#ffffff', .88)]]) document.documentElement.style.setProperty(k, v);
-  };
   const refresh = () => {
-    theme();
     set($('money'), fmt(S.money)); set($('persec'), `+${fmt(Core.passive(S))} / s`);
     document.querySelector('.cash').classList.toggle('boost', S.active.ruee > 0 || S.active.piece > 0);
     const on = C.events.list.filter(e => S.active[e.id] > 0), key = on.map(e => e.id).join();
@@ -123,11 +116,13 @@
 
   // --- Effets des événements du jeu ---
   const times = n => `x${String(n).replace('.', ',')}`;
+  const GLOW = { feu: '#FF9A2E', glace: '#E4F8FF', foudre: '#FFE27A' };
   const show = ev => {
+    const glow = (Core.byId(C.megas, S.mega)?.fx || []).map(f => GLOW[f]);
     const heard = new Set(), play = (n, arg) => { if (!heard.has(n)) { heard.add(n); Sound.play(n, arg); } }; // une méga pioche casse plusieurs blocs : un seul son de chaque
     for (const e of ev) {
       if (e.type === 'hit') {
-        View.burst(e.r, e.c, Core.layer(e.r).c, e.crit ? 7 : 2);
+        View.burst(e.r, e.c, Core.layer(e.r).c, e.crit ? 7 : 2); for (const f of glow) View.burst(e.r, e.c, f, 1, 1.4);
         if (e.crit) { View.text(e.r, e.c, `${fmt(e.d)} !`, '#FF7A80', 20); View.shake(5); }
         play(e.crit ? 'crit' : 'hit');
       } else if (e.type === 'break') {
@@ -143,6 +138,8 @@
         const f = Core.byId(C.fossils.list, e.id), full = e.have === C.fossils.parts;
         card(full ? 'Squelette complet !' : 'Fossile trouvé !', f.name, e.won ? `Nouvelle taupe : ${e.won.name}. Elle t’attend au musée.` : full ? 'Il est exposé en entier au musée.' : `Morceau ${e.have} / ${C.fossils.parts}. Il est au musée, dans les quêtes.`, el => View.fossilIcon(el));
       } else if (e.type === 'fossilGems') { toast('Fossile en double', `+${e.n} gemmes roses`); play('win'); }
+      else if (e.type === 'shatter') { View.burst(e.r, e.c, '#E4F8FF', 10, 1.5); play('ice'); }
+      else if (e.type === 'bolt') { View.bolt(e.r, e.c); View.burst(e.r, e.c, '#FFE27A', 9, 1.6); View.shake(4); play('bolt'); }
       else if (e.type === 'boom') { View.shake(16); for (let x = -1; x < 2; x++) for (let y = 0; y < 2; y++) View.burst(e.r + y, e.c + x, x ? '#FFC531' : '#F2545B', 12, 2); play('boom'); }
       else if (e.type === 'geode') { for (let x = -1; x < 2; x++) for (let y = -1; y < 2; y++) View.burst(e.r + y, e.c + x, x ? '#A483D1' : '#D9C6F2', 6, 1.2); View.shake(7); play('win'); }
       else if (e.type === 'turbo') { View.burst(e.r, e.c, '#F2545B', 16, 1.6); View.text(e.r - .5, e.c, 'Turbo !', '#FF7A80', 26, 1.2); play('turbo'); }
@@ -309,10 +306,10 @@
     return `<button class="look${on ? ' on' : ok ? ' ok' : ''}" data-kind="${kind}" data-look="${x.id}" aria-pressed="${on}" aria-disabled="${!ok}"><canvas></canvas><b>${x.name}</b><span class="num">${on ? 'Portée' : own ? 'Porter' : icon('diamant') + x.cost}</span></button>`;
   }).join('')}</div>`).join('');
   const shape = m => `<svg viewBox="0 0 44 44" aria-hidden="true">${Array.from({ length: m.w * m.h }, (_, i) => { const z = 40 / Math.max(3, m.w), x = 22 - m.w * z / 2 + (i % m.w) * z, y = 22 - m.h * z / 2 + Math.floor(i / m.w) * z; return `<rect x="${x + .8}" y="${y + .8}" width="${z - 1.6}" height="${z - 1.6}" rx="2" fill="#5B4680"/><rect x="${x + .8}" y="${y + .8}" width="${z - 1.6}" height="${z - 4}" rx="2" fill="#F27DB2"/>`; }).join('')}</svg>`;
-  const megaShop = () => `<div class="rebirth"><strong>Méga pioches</strong><p>Elles frappent plusieurs blocs à pleine force et restent après un rebirth. Une seule à la fois. Pour la chaîne, seul le bloc visé compte.</p></div>
+  const megaShop = () => `<div class="rebirth"><strong>Méga pioches</strong><p>Plusieurs blocs par coup, un effet en plus, et tu les gardes après un rebirth. Une seule à la fois. Pour la chaîne, seul le bloc visé compte.</p></div>
     <div class="perks">${C.megas.map(m => {
       const own = S.megas[m.id], on = S.mega === m.id, ok = own || S.gems >= m.cost;
-      return `<button class="item perk${on ? ' worn' : ok ? ' ok' : ''}" data-mega="${m.id}" aria-pressed="${on}" aria-disabled="${!ok}">${shape(m)}<span><strong>Pioche ${m.name}</strong><span class="fx">${on ? 'Appuie pour reprendre la pioche simple' : m.text}</span></span><span class="buy num">${on ? 'Équipée' : own ? 'Équiper' : icon('gemme') + m.cost}</span></button>`;
+      return `<button class="item perk mega${on ? ' worn' : ok ? ' ok' : ''}" data-mega="${m.id}" aria-pressed="${on}" aria-disabled="${!ok}"><canvas></canvas><span><strong><span>${m.name}</span><span class="lv num">${shape(m)}${m.w} x ${m.h}</span></strong><span class="fx">${m.text}${on ? ' <b>Appuie pour la ranger.</b>' : ''}</span></span><span class="buy num">${on ? 'Équipée' : own ? 'Équiper' : icon('gemme') + m.cost}</span></button>`;
     }).join('')}</div>`;
   // Un onglet = une entrée ici.
   const SHOP = [{ id: 'rebirth', name: 'Rebirth', view: gemShop }, { id: 'megas', name: 'Pioches', view: megaShop }, { id: 'diamants', name: 'Diamants', view: blueShop }, { id: 'style', name: 'Style', view: styleShop }];
@@ -322,6 +319,7 @@
     open(`<div class="shophead"><h2>Boutique</h2><span class="purse num">${icon('gemme')}${fmt(S.gems)}</span><span class="purse blue num">${icon('diamant')}${fmt(S.blue)}</span><button class="x" data-a="close" aria-label="Fermer">×</button></div>
       <div class="shoptabs" role="tablist">${SHOP.map(x => `<button role="tab" data-shop="${x.id}" aria-selected="${x.id === shopTab}">${x.name}</button>`).join('')}</div>${tab.view()}`, { ask: askRebirth });
     dlg.classList.add('shop'); dlg.scrollTop = scroll;
+    dlg.querySelectorAll('[data-mega]').forEach(b => View.preview(b.querySelector('canvas'), { ...Core.look(S), mega: Core.byId(C.megas, b.dataset.mega) }, true));
     dlg.querySelectorAll('.look').forEach(b => {
       const { kind, look } = b.dataset, now = Core.look(S);
       View.preview(b.querySelector('canvas'), kind === 'skins' ? { ...now, skin: Core.byId(C.skins, look) } : { ...now, pick: Core.byId(C.picks, look) }, kind === 'picks');
@@ -405,7 +403,7 @@
   let last = 0, ui = 0, saveIn = 10;
   const frame = now => {
     const dt = Math.min(1, Math.max(0, (now - last) / 1000)); last = now;
-    Core.tick(S, dt); if (!dlg.open) dig(Math.min(dt, .1));
+    Core.tick(S, dt); if (!dlg.open) { dig(Math.min(dt, .1)); const ev = Core.burn(S, Math.min(dt, .1)); if (ev.length) show(ev); }
     Events.step(Math.min(dt, .05), !dlg.open && S.blocks >= 8, S); // pas pendant les tout premiers blocs
     if ((ui += dt) > .1) {
       ui = 0;

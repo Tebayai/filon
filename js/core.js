@@ -233,19 +233,47 @@ const Core = (() => {
   const hit = (s, r, c) => {
     const ev = [];
     if (!exposed(s, r, c)) return ev;
-    const x = cell(s, r, c), isCrit = Math.random() < crit(s);
-    const d = damage(s) * (isCrit ? C.critMult : 1);
+    const isCrit = Math.random() < crit(s), d = damage(s) * (isCrit ? C.critMult : 1), fx = byId(C.megas, s.mega)?.fx || [];
     if (isCrit) s.crits++;
+    const others = s.mega ? area(s, r, c).filter(([y, z]) => y !== r || z !== c) : [];
+    strike(s, r, c, d, isCrit, fx, true, ev);
+    for (const [y, z] of others) if (cell(s, y, z)?.hp > 0) strike(s, y, z, d, false, fx, false, ev);
+    if (fx.includes('foudre') && Math.random() < C.fx.boltChance) bolt(s, r, c, ev);
+    return ev;
+  };
+  // Un coup sur un bloc, avec les effets de la méga pioche. aimed : bloc visé par le joueur, le seul qui compte pour la chaîne.
+  const strike = (s, r, c, d, isCrit, fx, aimed, ev) => {
+    const x = cell(s, r, c);
     x.hp -= d;
     ev.push({ type: 'hit', r, c, d, crit: isCrit });
-    const others = s.mega ? area(s, r, c).filter(([y, z]) => y !== r || z !== c) : [];
-    if (x.hp <= 1e-9) { chainStep(s, x.t, r, c, ev); breakCell(s, r, c, ev); }
-    for (const [y, z] of others) {
-      const k = cell(s, y, z);
-      if (!k || k.hp <= 0) continue;
-      k.hp -= d;
-      ev.push({ type: 'hit', r: y, c: z, d, crit: false });
-      if (k.hp <= 1e-9) breakCell(s, y, z, ev);
+    if (aimed) x.aim = true;
+    if (fx.includes('glace')) {
+      x.ice = true;
+      if (x.hp > 1e-9 && x.hp <= maxHp(r, x.t) * C.fx.iceAt) { x.hp = 0; ev.push({ type: 'shatter', r, c }); }
+    }
+    if (fx.includes('feu')) x.burn = C.fx.burnSeconds;
+    if (x.hp <= 1e-9) finish(s, r, c, aimed, ev);
+  };
+  const finish = (s, r, c, aimed, ev) => { if (aimed) chainStep(s, cell(s, r, c).t, r, c, ev); breakCell(s, r, c, ev); };
+  // Éclair : un minerai voisin de préférence, sinon une roche. Jamais plus bas que la ligne sous la taupe.
+  const bolt = (s, r, c, ev) => {
+    const near = [];
+    for (let y = Math.max(s.top, s.front - 1); y <= s.front + 1; y++) for (let z = 0; z < C.cols; z++) if ((y !== r || z !== c) && cell(s, y, z)?.hp > 0) near.push([y, z]);
+    const rich = near.filter(([y, z]) => cell(s, y, z).t !== 'roche'), list = rich.length ? rich : near;
+    if (!list.length) return;
+    const [y, z] = list[Math.floor(Math.random() * list.length)], x = cell(s, y, z);
+    x.hp -= damage(s) * C.fx.bolt;
+    ev.push({ type: 'bolt', r: y, c: z });
+    if (x.hp <= 1e-9) breakCell(s, y, z, ev);
+  };
+  // Les blocs en feu continuent de brûler. Renvoie les événements, comme un coup de pioche.
+  const burn = (s, dt) => {
+    const ev = [], lit = [];
+    for (let r = Math.max(s.top, s.front - 1); r <= s.front + 4; r++) for (let c = 0; c < C.cols; c++) { const x = cell(s, r, c); if (x?.burn > 0 && x.hp > 0) lit.push([r, c, x]); }
+    for (const [r, c, x] of lit) {
+      if (x.hp <= 0) continue; // déjà emporté par un voisin
+      x.hp -= damage(s) * C.fx.burn * Math.min(dt, x.burn); x.burn -= dt;
+      if (x.hp <= 1e-9) finish(s, r, c, x.aim, ev);
     }
     return ev;
   };
@@ -473,6 +501,6 @@ const Core = (() => {
   const create = () => { const s = newState(); ensureRows(s); return s; };
   return { C, byId, create, load, save, layer, layerIndex, isGate, rockValue, maxHp, cell, isEmpty, lost, overhead, exposed, damage, damageAt, hitRate, rateAt,
     crit, critAt, tradeAt, gain, mileMult, genRate, passive, basePassive, depth, upgradeQuote, genQuote, buyUpgrade, buyGen, genVisible, hit,
-    powerCost, canPower, usePower, catchEvent, tick, offline, gemsFor, perkCost, buyPerk, nextGem, buyBlue, wear, wearMega, area, chainMult, complete, skeletons, look, rebirth, goal, checkGoal, daily, questInfo, claimQuest, feat, claimFeat, rewards, heat, unseen, discover, rnd };
+    powerCost, canPower, usePower, catchEvent, tick, offline, gemsFor, perkCost, buyPerk, nextGem, buyBlue, wear, wearMega, area, burn, chainMult, complete, skeletons, look, rebirth, goal, checkGoal, daily, questInfo, claimQuest, feat, claimFeat, rewards, heat, unseen, discover, rnd };
 })();
 if (typeof module !== 'undefined') module.exports = Core;

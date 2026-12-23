@@ -5,7 +5,7 @@ const View = (() => {
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   let W = 0, H = 0, S = 60, ox = 0, camY = null, shake = 0, swing = 0, clock = 0, flash = 0;
   const mole = { x: 2.5, y: -1, dir: 1, vy: 0, from: -1, col: 2 }; // col : colonne visée, atteinte même si le bloc casse d'un coup
-  let bits = [], texts = [];
+  let bits = [], texts = [], bolts = [];
 
   const resize = () => {
     const b = cv.getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1);
@@ -49,7 +49,9 @@ const View = (() => {
     else if (x.t !== 'roche') ore(Core.byId(C.ores, x.t), px, py, s.seed, r, c);
     g.globalAlpha = 1;
     const left = x.hp / Core.maxHp(r, x.t);
+    if (x.ice) { box(px + 1, py + 1, S - 2, S - 4, rad, 'rgba(185,230,247,.5)'); poly([[px + S * .08, py + S * .5], [px + S * .5, py + S * .08], [px + S * .68, py + S * .08], [px + S * .08, py + S * .68]], 'rgba(255,255,255,.45)'); }
     if (left < .999) cracks(px, py, 1 - left, s.seed, r, c);
+    if (x.burn > 0) { box(px + 1, py + 1, S - 2, S - 4, rad, 'rgba(242,84,59,.25)'); for (let i = 0; i < 3; i++) flame(px + S * (.22 + i * .28), py + S * .9, S * (i === 1 ? .42 : .3), r * 7 + c * 3 + i); }
   };
   const ore = (o, px, py, seed, r, c) => {
     const hi = mix(o.c, '#ffffff', .5), lo = mix(o.c, '#2e2240', .4);
@@ -194,10 +196,33 @@ const View = (() => {
   };
 
   const oval = (cx, cy, rx, ry, f) => { g.fillStyle = f; g.beginPath(); g.ellipse(cx, cy, rx, ry, 0, 0, 7); g.fill(); };
-  const drawPick = k => {
+  // Effets des méga pioches. Une flamme de hauteur h, posée en (x, y)
+  const flame = (x, y, h, n) => {
+    const w = Math.sin(clock * 13 + n * 2.1), H = h * (1 + w * .18);
+    for (const [k, f] of [[1, '#F2545B'], [.72, '#FF9A2E'], [.42, '#FFE27A']]) {
+      g.fillStyle = f; g.beginPath(); g.moveTo(x + w * h * .14, y - H * k);
+      g.quadraticCurveTo(x + h * .42 * k, y - H * k * .35, x + h * .26 * k, y); g.quadraticCurveTo(x, y + h * .16 * k, x - h * .26 * k, y); g.quadraticCurveTo(x - h * .42 * k, y - H * k * .35, x + w * h * .14, y - H * k); g.fill();
+    }
+  };
+  const zigzag = (x0, y0, x1, y1, spread, w, seed) => {
+    const pts = Array.from({ length: 6 }, (_, i) => { const k = i / 5, j = i % 5 ? (Core.rnd(seed, i, 3, 1) - .5) * spread : 0; return [x0 + (x1 - x0) * k + j, y0 + (y1 - y0) * k + j * .7]; });
+    g.lineJoin = g.lineCap = 'round';
+    for (const [f, e] of [['#2E2240', w * 1.1], ['#FFC531', 0], ['#FFF6DC', -w * .6]]) { g.strokeStyle = f; g.lineWidth = w + e; g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.stroke(); }
+  };
+  const HEAD = [[-18, -37], [-5, -44], [8, -45], [20, -40], [28, -33]];
+  const pickFx = fx => {
+    if (fx.includes('glace')) {
+      g.lineCap = 'round'; g.strokeStyle = '#E4F8FF'; g.lineWidth = 4; g.beginPath(); g.moveTo(-20, -36); g.quadraticCurveTo(2, -56, 28, -34); g.stroke();
+      for (const [i, h] of [[0, 13], [1, 9], [3, 10], [4, 15]]) { const [x, y] = HEAD[i]; poly([[x - 5, y], [x + 5, y], [x, y + h + 3]], '#2F6BE4'); poly([[x - 3, y], [x + 3, y], [x, y + h - 1]], '#B9E6F7'); }
+    }
+    if (fx.includes('feu')) HEAD.forEach(([x, y], i) => flame(x, y + 2, 15 + (i % 2) * 6, i));
+    if (fx.includes('foudre')) { const t = Math.floor(clock * 11); zigzag(-24, -28, 6, -58, 14, 2.6, t); zigzag(8, -58, 33, -24, 14, 2.6, t + 50); }
+  };
+  const drawPick = (k, fx) => {
     box(-3, -44, 7, 56, 3, k.handle);
     g.lineCap = 'round'; g.strokeStyle = mix(k.head, '#2e2240', .3); g.lineWidth = 9; g.beginPath(); g.moveTo(-20, -34); g.quadraticCurveTo(2, -54, 28, -32); g.stroke();
     g.strokeStyle = k.head; g.lineWidth = 6; g.beginPath(); g.moveTo(-20, -35); g.quadraticCurveTo(2, -55, 28, -33); g.stroke();
+    if (fx) pickFx(fx);
   };
   // Taupe dessinée pieds en (0, 0), sur 100 unités de haut.
   const figure = ({ skin: k, pick, mega }, angle) => {
@@ -208,7 +233,7 @@ const View = (() => {
     oval(9, -52, 6, 7, '#fff'); oval(11, -51, 3, 4, '#2E2240');
     g.fillStyle = k.helmet; g.beginPath(); g.arc(1, -60, 28, Math.PI, 0); g.fill(); // casque
     box(-31, -63, 68, 7, 3.5, k.brim); oval(17, -74, 8, 8, '#fff');
-    g.translate(12, -26); g.rotate(angle); g.save(); if (mega) g.scale(1.2 + mega.w * mega.h * .05, 1.2 + mega.w * mega.h * .05); drawPick(pick); g.restore(); oval(1, 2, 9, 8, '#F0A1B4'); // bras et pioche
+    g.translate(12, -26); g.rotate(angle); g.save(); if (mega) g.scale(1.2 + mega.w * mega.h * .05, 1.2 + mega.w * mega.h * .05); drawPick(pick, mega?.fx); g.restore(); oval(1, 2, 9, 8, '#F0A1B4'); // bras et pioche
   };
   const drawMole = (s, busy, up) => {
     const u = S / 100, a = busy ? Math.sin(swing) : -.3;
@@ -229,7 +254,7 @@ const View = (() => {
   // Aperçus de la boutique : la taupe entière, ou la pioche seule
   const preview = (el, look, onlyPick) => {
     el.width = el.height = 160; g = el.getContext('2d');
-    if (onlyPick) { g.translate(72, 118); g.scale(2, 2); g.rotate(.45); drawPick(look.pick); }
+    if (onlyPick) { const z = look.mega ? 1.9 : 2; g.translate(look.mega ? 58 : 72, look.mega ? 128 : 118); g.scale(z, z); g.rotate(.45); drawPick(look.pick, look.mega?.fx); }
     else { g.translate(76, 148); g.scale(1.42, 1.42); figure(look, .75); }
     g = main;
   };
@@ -296,6 +321,8 @@ const View = (() => {
       g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.roundRect(ox + c * S + 2, r * S - camY + 2, (c2 - c + 1) * S - 4, (r2 - r + 1) * S - 4, S * .1); g.stroke();
     }
     drawMole(s, busy, !!target && Core.overhead(s, target.r));
+    bolts = bolts.filter(b => (b.t -= dt) > 0);
+    for (const b of bolts) zigzag(ox + mole.x * S, (mole.y + .3) * S - camY, ox + (b.c + .5) * S, (b.r + .5) * S - camY, S * .5, S * .08, Math.floor(b.t * 20));
     drawChain(s);
     bits = bits.filter(b => (b.t -= dt) > 0);
     for (const b of bits) { b.x += b.vx * dt; b.y += b.vy * dt; b.vy += 26 * dt; const z = b.z * S * Math.min(1, b.t * 4); g.fillStyle = b.f; g.fillRect(ox + b.x * S - z / 2, b.y * S - camY - z / 2, z, z); }
@@ -322,5 +349,5 @@ const View = (() => {
     for (let i = 0; i < n && bits.length < 240; i++) bits.push({ x: c + .2 + Math.random() * .6, y: r + .2 + Math.random() * .6, vx: (Math.random() - .5) * 7 * p, vy: -Math.random() * 7 * p, z: .06 + Math.random() * .1, t: .35 + Math.random() * .35, f });
   };
   const text = (r, c, s, f = '#fff', z = 17, t = .7) => { if (texts.length > 40) texts.shift(); texts.push({ x: c + .5, y: r + .4, s, f, z, t, max: t }); };
-  return { draw, mix, skeleton, fossilIcon, portrait, preview, flash: () => { flash = 1; }, cellAt, burst, text, shake: v => { shake = Math.max(shake, v); }, reset: () => { camY = null; mole.x = 2.5; mole.y = -1; mole.col = 2; bits = []; texts = []; }, col: () => mole.col, mole: () => ({ ...mole }), home: s => { const f = footing(s, null); mole.col = f.c; mole.x = f.c + .5; mole.y = f.r; mole.vy = 0; }, point: (r, c) => ({ x: ox + (c + .5) * S, y: (r + .5) * S - camY }) };
+  return { draw, skeleton, fossilIcon, portrait, preview, flash: () => { flash = 1; }, cellAt, burst, text, shake: v => { shake = Math.max(shake, v); }, reset: () => { camY = null; mole.x = 2.5; mole.y = -1; mole.col = 2; bits = []; texts = []; bolts = []; }, bolt: (r, c) => { bolts.push({ r, c, t: .22 }); }, col: () => mole.col, mole: () => ({ ...mole }), home: s => { const f = footing(s, null); mole.col = f.c; mole.x = f.c + .5; mole.y = f.r; mole.vy = 0; }, point: (r, c) => ({ x: ox + (c + .5) * S, y: (r + .5) * S - camY }) };
 })();

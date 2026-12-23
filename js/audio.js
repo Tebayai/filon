@@ -25,6 +25,7 @@ const Sound = (() => {
     rock: () => puff(500, .14, .28),
     // n : longueur de la chaîne, le son monte d'un demi-ton par minerai
     ore: (n = 0) => { const k = 2 ** (Math.min(12, n) / 12); puff(700, .1, .2); tone(660 * k, 880 * k, .1, .05, 'triangle'); tone(990 * k, 1320 * k, .14, .05, 'triangle', .06); },
+    bolt: () => { puff(6000, .16, .22); tone(1400, 90, .16, .06, 'sawtooth'); },
     drop: () => tone(330, 165, .22, .05, 'triangle'),
     buy: () => tone(440, 740, .09, .05, 'triangle'),
     boom: () => { puff(260, .5, .7); tone(110, 35, .4, .16, 'sine'); },

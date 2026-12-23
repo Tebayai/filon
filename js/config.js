@@ -135,12 +135,15 @@ const CONFIG = {
     { id: 'legende', name: 'Légende',   bones: 6, fur: '#F0AE1C', belly: '#FFF3C4', helmet: '#8B3FC7', brim: '#5C2489' },
   ],
   // Méga pioches, en gemmes roses : w blocs de large, h de haut, tous frappés à pleine force. Bonus permanent.
+  // fx : effets ajoutés à chaque coup, réglés juste en dessous.
   megas: [
-    { id: 'm31', name: '3 x 1', w: 3, h: 1, cost: 50,  text: '3 blocs de large' },
-    { id: 'm41', name: '4 x 1', w: 4, h: 1, cost: 120, text: '4 blocs de large' },
-    { id: 'm22', name: '2 x 2', w: 2, h: 2, cost: 150, text: '4 blocs en carré' },
-    { id: 'm33', name: '3 x 3', w: 3, h: 3, cost: 400, text: '9 blocs d’un coup' },
+    { id: 'm31', name: 'Pioche de feu',    w: 3, h: 1, cost: 50,  fx: ['feu'],    text: 'Les blocs touchés brûlent pendant 3 s, même sans toi.' },
+    { id: 'm41', name: 'Pioche de glace',  w: 4, h: 1, cost: 120, fx: ['glace'],  text: 'Un bloc gelé éclate dès qu’il lui reste un quart de vie.' },
+    { id: 'm22', name: 'Pioche de foudre', w: 2, h: 2, cost: 150, fx: ['foudre'], text: 'Un éclair frappe parfois un minerai voisin, 4 fois plus fort.' },
+    { id: 'm33', name: 'Pioche légendaire', w: 3, h: 3, cost: 400, fx: ['feu', 'glace', 'foudre'], text: 'Feu, glace et foudre en même temps.' },
   ],
+  // burn : force de pioche infligée par seconde ; iceAt : part de vie où le bloc gelé éclate ; bolt : chance par coup et force
+  fx: { burnSeconds: 3, burn: 1, iceAt: 0.25, boltChance: 0.12, bolt: 4 },
   picks: [
     { id: 'base',  name: 'Acier', cost: 0, head: '#C9C6DA', handle: '#A9683B' },
     { id: 'rubis', name: 'Rubis', cost: 1, head: '#F2545B', handle: '#5B4680' },
