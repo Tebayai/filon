@@ -25,7 +25,9 @@ const CONFIG = {
     { id: 'or',      name: 'Or',      from: 50,  mult: 14, w: 4,  c: '#FFC531' },
     { id: 'rubis',   name: 'Rubis',   from: 75,  mult: 24, w: 2.5, c: '#E8304F' },
     { id: 'saphir',  name: 'Saphir',  from: 110, mult: 40, w: 1.6, c: '#2F6BE4' },
-    { id: 'diamant', name: 'Diamant', from: 150, mult: 80, w: 0.9, c: '#9FF3F5' },
+    // L'identifiant reste « diamant » pour les parties enregistrées, mais le joueur voit une émeraude :
+    // le diamant bleu est la monnaie de la boutique.
+    { id: 'diamant', name: 'Émeraude', from: 150, mult: 80, w: 0.9, c: '#2FBF7A' },
   ],
   // Plus la couche est longue à traverser, plus la chance monte, pour garder une surprise toutes les quelques minutes.
   // Surprises : chance par case, dureté et valeur par rapport à la roche. « at » : première apparition.
@@ -67,6 +69,20 @@ const CONFIG = {
   // Rebirth : gemmes roses gagnées selon la profondeur, dépensées en bonus permanents.
   // Prix d'un bonus : cost x (niveau + 1). step : gain par niveau.
   rebirth: { depth: 75, from: 50, gems: 3, power: 1.6, showAt: 50 },
+  blueRate: 10, // gemmes roses pour 1 diamant bleu
+  // Cosmétiques, en diamants bleus, sans effet sur le jeu. Le premier de chaque liste est offert.
+  skins: [
+    { id: 'base',    name: 'Classique', cost: 0, fur: '#5A4A78', belly: '#8875A8', helmet: '#FFC531', brim: '#E09A12' },
+    { id: 'rousse',  name: 'Rousse',    cost: 1, fur: '#B9562B', belly: '#F3C08B', helmet: '#4C8DF0', brim: '#2A5DB8' },
+    { id: 'menthe',  name: 'Menthe',    cost: 3, fur: '#2A8C79', belly: '#A7E8D3', helmet: '#F27DB2', brim: '#C2447F' },
+    { id: 'polaire', name: 'Polaire',   cost: 5, fur: '#C9D8EA', belly: '#FFFFFF', helmet: '#F2545B', brim: '#B93640' },
+  ],
+  picks: [
+    { id: 'base',  name: 'Acier', cost: 0, head: '#C9C6DA', handle: '#A9683B' },
+    { id: 'rubis', name: 'Rubis', cost: 1, head: '#F2545B', handle: '#5B4680' },
+    { id: 'azur',  name: 'Azur',  cost: 3, head: '#5CC4FF', handle: '#2A5DB8' },
+    { id: 'or',    name: 'Or',    cost: 5, head: '#FFC531', handle: '#7A2F3A' },
+  ],
   perks: [
     { id: 'force',    icon: 'pioche',   name: 'Pioche',      cost: 1, step: 0.3,  max: Infinity, text: 'force' },
     { id: 'gains',    icon: 'negoce',   name: 'Gains',       cost: 1, step: 0.25, max: Infinity, text: 'argent gagné' },

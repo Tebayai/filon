@@ -25,7 +25,7 @@
   // --- Panneaux ---
   const row = (id, name) => `<button class="item" data-id="${id}">${icon(id)}<span><strong><span>${name}</span><span class="lv num"></span></strong><span class="fx"></span></span><span class="buy"><em></em><span class="price num"></span><small></small></span></button>`;
   $('upList').innerHTML = C.upgrades.map(u => row(u.id, u.name)).join('') +
-    `<button class="item pres" id="presBtn" hidden>${icon('gemme')}<span><strong>Rebirth</strong><span class="fx"></span></span><span class="buy">Voir</span></button><div class="lock" id="presLock"></div>`;
+    `<button class="item pres" id="presBtn" hidden>${icon('gemme')}<span><strong>Boutique</strong><span class="fx"></span></span><span class="buy">Voir</span></button><div class="lock" id="presLock"></div>`;
   $('genList').innerHTML = C.generators.map(x => row(x.id, x.name).replace('</span></span><span class="buy">', '</span><span class="bar"><i></i></span></span><span class="buy">')).join('') + '<div class="lock" id="genLock"></div>';
   $('powers').innerHTML = C.powers.map((p, i) => `<button class="pow" data-id="${p.id}" title="${p.desc} (touche ${i + 1})"><span class="cd"></span><span class="stock"></span>${icon(p.id)}<strong>${p.name}</strong><span class="cost num"></span></button>`).join('');
   document.querySelectorAll('.qty').forEach(q => { q.innerHTML = [1, 10, 'max'].map(n => `<button data-n="${n}">${n === 'max' ? 'Max' : 'x' + n}</button>`).join(''); });
@@ -75,11 +75,10 @@
     $('tab-gen').classList.toggle('dot', any);
     $('genLock').style.display = next ? '' : 'none';
     if (next) set($('genLock'), `${next.name} : à découvrir à ${next.from} m`);
-    const sh = Core.gemsFor(Core.depth(S));
-    $('presBtn').style.display = sh ? '' : 'none'; $('presBtn').hidden = !sh; $('presLock').style.display = sh ? 'none' : '';
-    if (sh) set($('presBtn').querySelector('.fx'), `+${fmt(sh)} gemmes roses`);
-    else set($('presLock'), `Rebirth : gemmes roses à partir de ${C.rebirth.depth} m`);
-    const shop = S.best >= C.rebirth.showAt || S.runs > 0 || S.gems > 0;
+    const sh = Core.gemsFor(Core.depth(S)), shop = S.best >= C.rebirth.showAt || S.runs > 0 || S.gems > 0 || S.blue > 0;
+    $('presBtn').style.display = shop ? '' : 'none'; $('presBtn').hidden = !shop; $('presLock').style.display = shop ? 'none' : '';
+    if (shop) set($('presBtn').querySelector('.fx'), sh ? `Rebirth : +${fmt(sh)} gemmes` : `Rebirth à ${C.rebirth.depth} m`);
+    else set($('presLock'), `Boutique : à découvrir à ${C.rebirth.showAt} m`);
     $('shopBtn').hidden = !shop; set($('gems'), fmt(S.gems));
     $('shopBtn').classList.toggle('dot', C.perks.some(p => { const k = Core.perkCost(S, p.id); return k !== null && k <= S.gems; }));
 
@@ -238,7 +237,7 @@
   };
   const swap = s => { S = s; View.reset(); View.home(S); keyAim = null; target = null; Sound.set(S.sound); persist(); refresh(); };
   const menu = () => open(`<h2>Filon</h2>
-    <dl><dt>Record</dt><dd>${S.best} m</dd><dt>Blocs cassés</dt><dd>${fmt(S.blocks)}</dd><dt>Argent gagné</dt><dd>${fmt(S.earned)}</dd><dt>Rebirths</dt><dd>${S.runs}</dd><dt>Gemmes roses</dt><dd>${fmt(S.gems)}</dd><dt>Temps de jeu</dt><dd>${span(S.time)}</dd></dl>
+    <dl><dt>Record</dt><dd>${S.best} m</dd><dt>Blocs cassés</dt><dd>${fmt(S.blocks)}</dd><dt>Argent gagné</dt><dd>${fmt(S.earned)}</dd><dt>Rebirths</dt><dd>${S.runs}</dd><dt>Gemmes roses</dt><dd>${fmt(S.gems)}</dd><dt>Diamants bleus</dt><dd>${fmt(S.blue)}</dd><dt>Temps de jeu</dt><dd>${span(S.time)}</dd></dl>
     <p>${storageOk ? 'La partie s’enregistre toute seule dans ce navigateur.' : 'Ce navigateur bloque l’enregistrement. Copie ton code avant de fermer.'}</p>
     <div class="row"><button class="btn main" data-a="close">Continuer</button><button class="btn" data-a="book">Carnet de découvertes : ${C.specials.filter(x => S.seen[x.id]).length} / ${C.specials.length}</button><button class="btn" data-a="snd">Son : ${S.sound ? 'activé' : 'coupé'}</button><button class="btn" data-a="code">Copier ou charger une partie</button><button class="btn bad" data-a="wipe">Tout effacer</button></div>`,
     { snd: () => { S.sound = !S.sound; Sound.set(S.sound); persist(); menu(); }, code: codes, wipe, book });
@@ -256,12 +255,11 @@
     });
     $('code').value = toCode();
   };
-  const wipe = () => open('<h2>Tout effacer ?</h2><p>La partie, le record, les gemmes et les bonus seront perdus. Rien ne permet de les récupérer sans code de partie.</p><div class="row"><button class="btn main" data-a="back">Garder ma partie</button><button class="btn bad" data-a="yes">Effacer</button></div>',
+  const wipe = () => open('<h2>Tout effacer ?</h2><p>La partie, le record, les gemmes, les diamants, les bonus et les cosmétiques seront perdus. Rien ne permet de les récupérer sans code de partie.</p><div class="row"><button class="btn main" data-a="back">Garder ma partie</button><button class="btn bad" data-a="yes">Effacer</button></div>',
     { back: menu, yes: () => { swap(Core.create()); dlg.close(); } });
   $('menuBtn').addEventListener('click', menu);
 
   // --- Boutique ---
-  // Un onglet = une entrée ici. La barre d'onglets apparaît dès qu'il y en a deux (par exemple un futur onglet payant).
   const perkText = (p, n) => p.id === 'depart' ? `+${n * p.step} ${p.text}` : `+${Math.round(n * p.step * 100)} % ${p.text}`;
   const gemShop = () => {
     const d = Core.depth(S), n = Core.gemsFor(d), from = Math.min(1, d / C.rebirth.depth);
@@ -274,28 +272,45 @@
         return `<button class="item perk${ok ? ' ok' : ''}" data-perk="${p.id}" aria-disabled="${!ok}">${icon(p.icon)}<span><strong><span>${p.name}</span><span class="lv num">Niv. ${lv}</span></strong><span class="fx">${fx}</span></span><span class="buy num">${cost === null ? 'Max' : icon('gemme') + fmt(cost)}</span></button>`;
       }).join('')}</div>`;
   };
-  const SHOP = [{ id: 'gemmes', name: 'Gemmes', view: gemShop }];
+  const blueShop = () => {
+    const most = Math.floor(S.gems / C.blueRate), offers = [1, 5]; if (most > 1 && most !== 5) offers.push(most);
+    return `<div class="rebirth blue"><strong>${C.blueRate} gemmes roses = 1 diamant bleu</strong><p>Les diamants bleus achètent les cosmétiques. L’échange ne marche que dans ce sens.</p></div>
+      <div class="perks">${offers.map(n => { const ok = n <= most;
+        return `<button class="item perk${ok ? ' ok' : ''}" data-blue="${n}" aria-disabled="${!ok}">${icon('diamant')}<span><strong>${fmt(n)} diamant${n > 1 ? 's bleus' : ' bleu'}</strong><span class="fx">${n === most && n !== 1 && n !== 5 ? 'Tout échanger' : ok ? 'Échanger' : `Il te manque ${fmt(n * C.blueRate - S.gems)} gemmes`}</span></span><span class="buy num">${icon('gemme')}${fmt(n * C.blueRate)}</span></button>`; }).join('')}</div>`;
+  };
+  const styleShop = () => [['skins', 'Taupes'], ['picks', 'Pioches']].map(([kind, title]) => `<h3>${title}</h3><div class="looks">${C[kind].map(x => {
+    const own = S.own[kind][x.id], on = S.wear[kind] === x.id, ok = own || S.blue >= x.cost;
+    return `<button class="look${on ? ' on' : ok ? ' ok' : ''}" data-kind="${kind}" data-look="${x.id}" aria-pressed="${on}" aria-disabled="${!ok}"><canvas></canvas><b>${x.name}</b><span class="num">${on ? 'Portée' : own ? 'Porter' : icon('diamant') + x.cost}</span></button>`;
+  }).join('')}</div>`).join('');
+  // Un onglet = une entrée ici.
+  const SHOP = [{ id: 'rebirth', name: 'Rebirth', view: gemShop }, { id: 'diamants', name: 'Diamants', view: blueShop }, { id: 'style', name: 'Cosmétiques', view: styleShop }];
   let shopTab = SHOP[0].id;
   const openShop = () => {
     const tab = SHOP.find(x => x.id === shopTab), scroll = dlg.classList.contains('shop') ? dlg.scrollTop : 0;
-    open(`<div class="shophead"><h2>Boutique</h2><span class="purse num">${icon('gemme')}${fmt(S.gems)}</span><button class="x" data-a="close" aria-label="Fermer">×</button></div>` +
-      (SHOP.length > 1 ? `<div class="shoptabs" role="tablist">${SHOP.map(x => `<button role="tab" data-shop="${x.id}" aria-selected="${x.id === shopTab}">${x.name}</button>`).join('')}</div>` : '') + tab.view(), { ask: askRebirth });
+    open(`<div class="shophead"><h2>Boutique</h2><span class="purse num">${icon('gemme')}${fmt(S.gems)}</span><span class="purse blue num">${icon('diamant')}${fmt(S.blue)}</span><button class="x" data-a="close" aria-label="Fermer">×</button></div>
+      <div class="shoptabs" role="tablist">${SHOP.map(x => `<button role="tab" data-shop="${x.id}" aria-selected="${x.id === shopTab}">${x.name}</button>`).join('')}</div>${tab.view()}`, { ask: askRebirth });
     dlg.classList.add('shop'); dlg.scrollTop = scroll;
+    dlg.querySelectorAll('.look').forEach(b => {
+      const { kind, look } = b.dataset, now = Core.look(S);
+      View.preview(b.querySelector('canvas'), kind === 'skins' ? { ...now, skin: Core.byId(C.skins, look) } : { ...now, pick: Core.byId(C.picks, look) }, kind === 'picks');
+    });
   };
+  const done = (sel, sound) => { Sound.unlock(); Sound.play(sound); persist(); refresh(); openShop(); const el = dlg.querySelector(sel); el?.focus(); el?.classList.add('bump'); };
   dlg.addEventListener('click', e => {
-    const go = e.target.closest('[data-shop]')?.dataset.shop, id = e.target.closest('[data-perk]')?.dataset.perk;
-    if (go) { shopTab = go; openShop(); }
-    if (!id || !Core.buyPerk(S, id)) return;
-    Sound.unlock(); Sound.play('win'); persist(); refresh(); openShop();
-    const el = dlg.querySelector(`[data-perk=${id}]`); el.focus(); el.classList.add('bump');
+    const b = e.target.closest('[data-shop],[data-perk],[data-blue],[data-look]'); if (!b) return;
+    const { shop, perk, blue, kind, look } = b.dataset;
+    if (shop) { shopTab = shop; openShop(); dlg.scrollTop = 0; dlg.querySelector(`[data-shop=${shop}]`).focus(); }
+    else if (perk) { if (Core.buyPerk(S, perk)) done(`[data-perk=${perk}]`, 'win'); }
+    else if (blue) { if (Core.buyBlue(S, +blue)) done(`[data-blue="${blue}"]`, 'win'); }
+    else { const got = Core.wear(S, kind, look); if (got) done(`[data-kind=${kind}][data-look=${look}]`, got === 'bought' ? 'discover' : 'buy'); }
   });
   const askRebirth = () => {
     const n = Core.gemsFor(Core.depth(S)); if (!n) return;
     open(`<h2>Faire un rebirth ?</h2><div class="hero">${icon('gemme')}+${fmt(n)}</div>
-      <p><b>Tu gardes</b> tes gemmes, tes bonus, ton record et ton carnet.</p><p><b>Tu perds</b> ton argent, tes améliorations et tes générateurs.</p><p>Plus tu descends avant, plus tu gagnes de gemmes : la prochaine est à ${Core.nextGem(Core.depth(S))} m.</p>
+      <p><b>Tu gardes</b> tes gemmes, tes diamants, tes bonus, tes cosmétiques, ton record et ton carnet.</p><p><b>Tu perds</b> ton argent, tes améliorations et tes générateurs.</p><p>Plus tu descends avant, plus tu gagnes de gemmes : la prochaine est à ${Core.nextGem(Core.depth(S))} m.</p>
       <div class="row"><button class="btn pink" data-a="go">Repartir de la surface</button><button class="btn" data-a="back">Pas maintenant</button></div>`, {
       back: openShop,
-      go: () => { const s = Core.rebirth(S); if (!s) return; swap(s); View.flash(); Sound.play('discover'); openShop(); },
+      go: () => { const s = Core.rebirth(S); if (!s) return; swap(s); View.flash(); Sound.play('discover'); shopTab = 'rebirth'; openShop(); },
     });
   };
   $('shopBtn').addEventListener('click', openShop); $('presBtn').addEventListener('click', openShop);

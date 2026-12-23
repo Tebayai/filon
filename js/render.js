@@ -127,22 +127,35 @@ const View = (() => {
     g.fillStyle = '#6FBF73'; g.fillRect(0, y0 - S * .08, W, S * .1);
   };
 
+  const oval = (cx, cy, rx, ry, f) => { g.fillStyle = f; g.beginPath(); g.ellipse(cx, cy, rx, ry, 0, 0, 7); g.fill(); };
+  const drawPick = k => {
+    box(-3, -44, 7, 56, 3, k.handle);
+    g.lineCap = 'round'; g.strokeStyle = mix(k.head, '#2e2240', .3); g.lineWidth = 9; g.beginPath(); g.moveTo(-20, -34); g.quadraticCurveTo(2, -54, 28, -32); g.stroke();
+    g.strokeStyle = k.head; g.lineWidth = 6; g.beginPath(); g.moveTo(-20, -35); g.quadraticCurveTo(2, -55, 28, -33); g.stroke();
+  };
+  // Taupe dessinée pieds en (0, 0), sur 100 unités de haut.
+  const figure = ({ skin: k, pick }, angle) => {
+    oval(0, -3, 30, 5, 'rgba(46,34,64,.3)');
+    oval(-13, -6, 11, 6, '#F0A1B4'); oval(13, -6, 11, 6, '#F0A1B4');
+    box(-29, -68, 58, 64, 28, k.fur); oval(5, -25, 19, 19, k.belly);
+    oval(24, -40, 14, 10, '#F0A1B4'); oval(35, -43, 6, 5, '#F2545B');       // museau
+    oval(9, -52, 6, 7, '#fff'); oval(11, -51, 3, 4, '#2E2240');
+    g.fillStyle = k.helmet; g.beginPath(); g.arc(1, -60, 28, Math.PI, 0); g.fill(); // casque
+    box(-31, -63, 68, 7, 3.5, k.brim); oval(17, -74, 8, 8, '#fff');
+    g.translate(12, -26); g.rotate(angle); drawPick(pick); oval(1, 2, 9, 8, '#F0A1B4'); // bras et pioche
+  };
   const drawMole = (s, busy, up) => {
-    const x = ox + mole.x * S, y = (mole.y + 1) * S - camY, u = S / 100, a = busy ? Math.sin(swing) : -.3;
-    const p = (cx, cy, rx, ry, f) => { g.fillStyle = f; g.beginPath(); g.ellipse(cx, cy, rx, ry, 0, 0, 7); g.fill(); };
-    g.save(); g.translate(x, y); g.scale(u * mole.dir, u);
-    p(0, -3, 30, 5, 'rgba(46,34,64,.3)');
-    p(-13, -6, 11, 6, '#F0A1B4'); p(13, -6, 11, 6, '#F0A1B4');
-    box(-29, -68, 58, 64, 28, '#5A4A78'); p(5, -25, 19, 19, '#8875A8');
-    p(24, -40, 14, 10, '#F0A1B4'); p(35, -43, 6, 5, '#F2545B');       // museau
-    p(9, -52, 6, 7, '#fff'); p(11, -51, 3, 4, '#2E2240');
-    g.fillStyle = '#FFC531'; g.beginPath(); g.arc(1, -60, 28, Math.PI, 0); g.fill(); // casque
-    box(-31, -63, 68, 7, 3.5, '#E09A12'); p(17, -74, 8, 8, '#fff');
-    g.translate(12, -26); g.rotate(up ? a * .45 - .3 : a * .9 + .25);                   // bras et pioche
-    box(-3, -44, 7, 56, 3, '#A9683B');
-    g.strokeStyle = '#C9C6DA'; g.lineWidth = 9; g.lineCap = 'round'; g.beginPath(); g.moveTo(-20, -34); g.quadraticCurveTo(2, -54, 28, -32); g.stroke();
-    p(1, 2, 9, 8, '#F0A1B4');
+    const u = S / 100, a = busy ? Math.sin(swing) : -.3;
+    g.save(); g.translate(ox + mole.x * S, (mole.y + 1) * S - camY); g.scale(u * mole.dir, u);
+    figure(Core.look(s), up ? a * .45 - .3 : a * .9 + .25);
     g.restore();
+  };
+  // Aperçus de la boutique : la taupe entière, ou la pioche seule
+  const preview = (el, look, onlyPick) => {
+    el.width = el.height = 160; g = el.getContext('2d');
+    if (onlyPick) { g.translate(72, 118); g.scale(2, 2); g.rotate(.45); drawPick(look.pick); }
+    else { g.translate(76, 148); g.scale(1.42, 1.42); figure(look, .75); }
+    g = main;
   };
 
   // Case où la taupe pose les pieds : à côté de la cible au même niveau, sinon dessus. Sans cible, au fond du trou.
@@ -232,5 +245,5 @@ const View = (() => {
     for (let i = 0; i < n && bits.length < 240; i++) bits.push({ x: c + .2 + Math.random() * .6, y: r + .2 + Math.random() * .6, vx: (Math.random() - .5) * 7 * p, vy: -Math.random() * 7 * p, z: .06 + Math.random() * .1, t: .35 + Math.random() * .35, f });
   };
   const text = (r, c, s, f = '#fff', z = 17, t = .7) => { if (texts.length > 40) texts.shift(); texts.push({ x: c + .5, y: r + .4, s, f, z, t, max: t }); };
-  return { draw, portrait, flash: () => { flash = 1; }, cellAt, burst, text, shake: v => { shake = Math.max(shake, v); }, reset: () => { camY = null; mole.x = 2.5; mole.y = -1; mole.col = 2; bits = []; texts = []; }, col: () => mole.col, mole: () => ({ ...mole }), home: s => { const f = footing(s, null); mole.col = f.c; mole.x = f.c + .5; mole.y = f.r; mole.vy = 0; }, point: (r, c) => ({ x: ox + (c + .5) * S, y: (r + .5) * S - camY }) };
+  return { draw, portrait, preview, flash: () => { flash = 1; }, cellAt, burst, text, shake: v => { shake = Math.max(shake, v); }, reset: () => { camY = null; mole.x = 2.5; mole.y = -1; mole.col = 2; bits = []; texts = []; }, col: () => mole.col, mole: () => ({ ...mole }), home: s => { const f = footing(s, null); mole.col = f.c; mole.x = f.c + .5; mole.y = f.r; mole.vy = 0; }, point: (r, c) => ({ x: ox + (c + .5) * S, y: (r + .5) * S - camY }) };
 })();

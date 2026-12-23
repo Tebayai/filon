@@ -11,7 +11,8 @@ const Core = (() => {
     active: {}, cool: {},          // secondes restantes
     seed: (Math.random() * 2 ** 31) | 0,
     top: 0, front: -1, rows: [],   // rows[0] est la ligne « top »
-    best: 0, goal: 0, gems: 0, perks: Object.fromEntries(C.perks.map(p => [p.id, 0])), runs: 0, seen: {}, time: 0, lastSeen: Date.now(), sound: true,
+    best: 0, goal: 0, gems: 0, perks: Object.fromEntries(C.perks.map(p => [p.id, 0])), runs: 0, seen: {},
+    blue: 0, own: { skins: { base: true }, picks: { base: true } }, wear: { skins: 'base', picks: 'base' }, time: 0, lastSeen: Date.now(), sound: true,
   });
 
   // Hasard reproductible par case
@@ -262,11 +263,26 @@ const Core = (() => {
     s.gems -= cost; s.perks[id]++;
     return true;
   };
+  // --- Diamants bleus et cosmétiques (kind : « skins » ou « picks ») ---
+  const buyBlue = (s, n) => {
+    if (!(n >= 1) || s.gems < n * C.blueRate) return false;
+    s.gems -= n * C.blueRate; s.blue += n;
+    return true;
+  };
+  const wear = (s, kind, id) => { // achète si besoin, puis équipe
+    const x = byId(C[kind], id);
+    if (!x) return null;
+    const fresh = !s.own[kind][id];
+    if (fresh) { if (s.blue < x.cost) return null; s.blue -= x.cost; s.own[kind][id] = true; }
+    s.wear[kind] = id;
+    return fresh ? 'bought' : 'worn';
+  };
+  const look = s => ({ skin: byId(C.skins, s.wear.skins), pick: byId(C.picks, s.wear.picks) });
   const rebirth = s => {
     const n = gemsFor(depth(s));
     if (!n) return null;
     const f = newState();
-    Object.assign(f, { gems: s.gems + n, perks: { ...s.perks }, runs: s.runs + 1, best: s.best, seen: s.seen, goal: s.goal, sound: s.sound, time: s.time,
+    Object.assign(f, { gems: s.gems + n, perks: { ...s.perks }, blue: s.blue, own: s.own, wear: s.wear, runs: s.runs + 1, best: s.best, seen: s.seen, goal: s.goal, sound: s.sound, time: s.time,
       blocks: s.blocks, crits: s.crits, powersUsed: s.powersUsed, earned: s.earned });
     f.up.pioche = perk(f, 'depart');
     ensureRows(f);
@@ -321,6 +337,11 @@ const Core = (() => {
     if (Number.isInteger(d.front)) s.front = Math.max(-1, Math.min(d.front, 5000));
     // Avant la boutique, le rebirth donnait des « éclats » : ils deviennent des gemmes à dépenser.
     s.gems = Math.floor(num(d.gems ?? d.shards, 0, 1e9));
+    s.blue = Math.floor(num(d.blue, 0, 1e9));
+    for (const kind of ['skins', 'picks']) for (const x of C[kind]) {
+      if (d.own?.[kind]?.[x.id] === true) s.own[kind][x.id] = true;
+      if (d.wear?.[kind] === x.id && s.own[kind][x.id]) s.wear[kind] = x.id;
+    }
     for (const p of C.perks) s.perks[p.id] = Math.floor(Math.min(num(d.perks?.[p.id], 0, 1e6), p.max));
     for (const u of C.upgrades) s.up[u.id] = Math.floor(Math.min(num(d.up?.[u.id], 0, 5000), u.max));
     for (const g of C.generators) s.gen[g.id] = Math.floor(num(d.gen?.[g.id], 0, 4000));
@@ -346,6 +367,6 @@ const Core = (() => {
   const create = () => { const s = newState(); ensureRows(s); return s; };
   return { C, byId, create, load, save, layer, layerIndex, isGate, rockValue, maxHp, cell, isEmpty, lost, overhead, exposed, damage, damageAt, hitRate, rateAt,
     crit, critAt, tradeAt, gain, mileMult, genRate, passive, basePassive, depth, upgradeQuote, genQuote, buyUpgrade, buyGen, genVisible, hit,
-    powerCost, canPower, usePower, tick, offline, gemsFor, perkCost, buyPerk, nextGem, rebirth, goal, checkGoal, heat, unseen, discover, rnd };
+    powerCost, canPower, usePower, tick, offline, gemsFor, perkCost, buyPerk, nextGem, buyBlue, wear, look, rebirth, goal, checkGoal, heat, unseen, discover, rnd };
 })();
 if (typeof module !== 'undefined') module.exports = Core;
