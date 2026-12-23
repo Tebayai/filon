@@ -140,7 +140,7 @@ const CONFIG = {
     { id: 'm31', name: 'Pioche de feu',    w: 3, h: 1, cost: 50,  fx: ['feu'],    text: 'Les blocs touchés brûlent pendant 3 s, même sans toi.' },
     { id: 'm41', name: 'Pioche de glace',  w: 4, h: 1, cost: 120, fx: ['glace'],  text: 'Un bloc gelé éclate dès qu’il lui reste un quart de vie.' },
     { id: 'm22', name: 'Pioche de foudre', w: 2, h: 2, cost: 150, fx: ['foudre'], text: 'Un éclair frappe parfois un minerai voisin, 4 fois plus fort.' },
-    { id: 'm33', name: 'Pioche légendaire', w: 3, h: 3, cost: 400, fx: ['feu', 'glace', 'foudre'], text: 'Feu, glace et foudre en même temps.' },
+    { id: 'm33', name: 'Pioche légendaire', w: 3, h: 3, cost: 800, fx: ['feu', 'glace', 'foudre'], text: 'Feu, glace et foudre en même temps.' },
   ],
   // burn : force de pioche infligée par seconde ; iceAt : part de vie où le bloc gelé éclate ; bolt : chance par coup et force
   fx: { burnSeconds: 3, burn: 1, iceAt: 0.25, boltChance: 0.12, bolt: 4 },
