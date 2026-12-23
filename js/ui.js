@@ -91,10 +91,22 @@
 
   // --- Messages ---
   const toast = (title, sub, big) => {
+    if ($('disc') || Core.unseen(S)) return void setTimeout(toast, 800, title, sub, big); // une découverte passe d'abord, seule
     const el = document.createElement('div'); el.className = 'toast' + (big ? ' big' : ''); el.textContent = title;
     if (sub) { const s = document.createElement('small'); s.textContent = sub; el.append(s); }
-    $('toasts').append(el); while ($('toasts').children.length > 2) $('toasts').firstChild.remove();
+    $('toasts').append(el); const all = $('toasts').querySelectorAll('.toast'); if (all.length > 2) all[0].remove();
     setTimeout(() => el.remove(), big ? 2600 : 1900);
+  };
+
+  // Grande carte au moment d'une découverte. Elle couvre la zone déjà creusée et ne bloque pas le jeu.
+  const reveal = sp => {
+    $('disc')?.remove();
+    const el = document.createElement('div'); el.id = 'disc';
+    el.innerHTML = '<canvas></canvas><div><small>Découverte !</small><b></b><span></span></div>';
+    el.querySelector('b').textContent = sp.name; el.querySelector('span').textContent = sp.text;
+    View.portrait(el.querySelector('canvas'), sp.id);
+    $('toasts').prepend(el); setTimeout(() => el.remove(), 6000);
+    View.flash(); View.shake(14); Sound.play('discover'); persist();
   };
 
   // --- Effets des événements du jeu ---
@@ -105,13 +117,19 @@
         if (e.crit) { View.text(e.r, e.c, `${fmt(e.d)} !`, '#FF7A80', 20); View.shake(5); }
         Sound.play(e.crit ? 'crit' : 'hit');
       } else if (e.type === 'break') {
-        const o = Core.byId(C.ores, e.t), rich = o || e.t === 'coffre';
+        const o = Core.byId(C.ores, e.t), sp = Core.byId(C.specials, e.t), rich = o || sp || e.t === 'coffre';
         View.burst(e.r, e.c, Core.layer(e.r).c, 9); if (rich) View.burst(e.r, e.c, o ? o.c : '#FFC531', 12, 1.3);
         View.text(e.r, e.c, `+${fmt(e.amount)}`, rich ? '#FFC531' : '#fff', rich ? 23 : 17, rich ? 1 : .7);
-        if (e.t === 'coffre') { toast('Coffre trouvé', `+${fmt(e.amount)}`); Sound.play('win'); } else Sound.play(o ? 'ore' : 'rock');
+        if (e.t === 'coffre') { toast('Coffre trouvé', `+${fmt(e.amount)}`); Sound.play('win'); } else Sound.play(e.t === 'givre' ? 'ice' : o ? 'ore' : 'rock');
       } else if (e.type === 'boom') { View.shake(16); for (let x = -1; x < 2; x++) for (let y = 0; y < 2; y++) View.burst(e.r + y, e.c + x, x ? '#FFC531' : '#F2545B', 12, 2); Sound.play('boom'); }
-      else if (e.type === 'layer') { toast(`${Core.layer(e.row).name} !`, `Prime : +${fmt(e.bonus)}`, true); View.shake(12); Sound.play('win'); persist(); }
-      else if (e.type === 'power') toast(`${Core.byId(C.powers, e.id).name} offerte`);
+      else if (e.type === 'geode') { for (let x = -1; x < 2; x++) for (let y = -1; y < 2; y++) View.burst(e.r + y, e.c + x, x ? '#A483D1' : '#D9C6F2', 6, 1.2); View.shake(7); Sound.play('win'); }
+      else if (e.type === 'turbo') { View.burst(e.r, e.c, '#F2545B', 16, 1.6); View.text(e.r - .5, e.c, 'Turbo !', '#FF7A80', 26, 1.2); Sound.play('turbo'); }
+      else if (e.type === 'combo') { View.text(e.r - .6, e.c, `Combo x${e.n}`, '#B9E6F7', 26, 1.3); View.shake(4 + e.n); }
+      else if (e.type === 'layer') {
+        const soon = C.specials.find(x => x.at === e.row + C.layerSize && !S.seen[x.id]);
+        // Une découverte prend toute la lumière : la prime passe alors en petit.
+        toast(`${Core.layer(e.row).name} !`, `Prime : +${fmt(e.bonus)}${soon ? `. Quelque chose t’attend à ${soon.at} m…` : ''}`, !Core.unseen(S)); View.shake(12); Sound.play('win'); persist();
+      } else if (e.type === 'power') toast(`${Core.byId(C.powers, e.id).name} offerte`);
     }
   };
 
@@ -219,8 +237,12 @@
   const menu = () => open(`<h2>Filon</h2>
     <dl><dt>Record</dt><dd>${S.best} m</dd><dt>Blocs cassés</dt><dd>${fmt(S.blocks)}</dd><dt>Argent gagné</dt><dd>${fmt(S.earned)}</dd><dt>Éclats</dt><dd>${S.shards} (+${Math.round(S.shards * C.shardBonus * 100)} %)</dd><dt>Temps de jeu</dt><dd>${span(S.time)}</dd></dl>
     <p>${storageOk ? 'La partie s’enregistre toute seule dans ce navigateur.' : 'Ce navigateur bloque l’enregistrement. Copie ton code avant de fermer.'}</p>
-    <div class="row"><button class="btn main" data-a="close">Continuer</button><button class="btn" data-a="snd">Son : ${S.sound ? 'activé' : 'coupé'}</button><button class="btn" data-a="code">Copier ou charger une partie</button><button class="btn bad" data-a="wipe">Tout effacer</button></div>`,
-    { snd: () => { S.sound = !S.sound; Sound.set(S.sound); persist(); menu(); }, code: codes, wipe });
+    <div class="row"><button class="btn main" data-a="close">Continuer</button><button class="btn" data-a="book">Carnet de découvertes : ${C.specials.filter(x => S.seen[x.id]).length} / ${C.specials.length}</button><button class="btn" data-a="snd">Son : ${S.sound ? 'activé' : 'coupé'}</button><button class="btn" data-a="code">Copier ou charger une partie</button><button class="btn bad" data-a="wipe">Tout effacer</button></div>`,
+    { snd: () => { S.sound = !S.sound; Sound.set(S.sound); persist(); menu(); }, code: codes, wipe, book });
+  const book = () => {
+    open(`<h2>Carnet de découvertes</h2><ul id="book">${C.specials.map(x => S.seen[x.id] ? `<li><canvas data-id="${x.id}"></canvas><span><b>${x.name}</b>${x.text}</span></li>` : `<li class="no"><canvas data-id="${x.id}"></canvas><span><b>???</b>À découvrir à ${x.at} m</span></li>`).join('')}</ul><button class="btn main" data-a="back">Retour</button>`, { back: menu });
+    dlg.querySelectorAll('canvas').forEach(el => View.portrait(el, el.dataset.id));
+  };
   const codes = () => {
     open(`<h2>Code de partie</h2><p>Copie ce code pour garder ta partie ou la reprendre sur un autre appareil. Pour en charger une, colle son code à la place.</p>
       <textarea id="code" aria-label="Code de partie" spellcheck="false"></textarea><p id="msg" role="status"></p>
@@ -254,6 +276,7 @@
     if ((ui += dt) > .1) {
       ui = 0;
       const done = Core.checkGoal(S); if (done) { toast('Objectif atteint', `+${fmt(done.reward)}`); Sound.play('win'); }
+      const found = Core.discover(S); if (found) reveal(found);
       refresh();
     }
     if ((saveIn -= dt) < 0) { saveIn = 10; persist(); }

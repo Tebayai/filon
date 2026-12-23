@@ -1,8 +1,9 @@
 // Dessin de la mine. Ne modifie jamais l'état du jeu.
 const View = (() => {
-  const C = CONFIG, cv = document.getElementById('cv'), g = cv.getContext('2d');
+  const C = CONFIG, cv = document.getElementById('cv'), main = cv.getContext('2d');
+  let g = main;
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
-  let W = 0, H = 0, S = 60, ox = 0, camY = null, shake = 0, swing = 0, clock = 0;
+  let W = 0, H = 0, S = 60, ox = 0, camY = null, shake = 0, swing = 0, clock = 0, flash = 0;
   const mole = { x: 2.5, y: -1, dir: 1, vy: 0, from: -1, col: 2 }; // col : colonne visée, atteinte même si le bloc casse d'un coup
   let bits = [], texts = [];
 
@@ -43,6 +44,7 @@ const View = (() => {
     }
     if (Core.lost(s, r)) g.globalAlpha = .3; // minerai manqué
     if (x.t === 'coffre') chest(px + S / 2, py + S * .46, S);
+    else if (Core.byId(C.specials, x.t)) special(x.t, px + S / 2, py + S * .45, S, x);
     else if (x.t !== 'roche') ore(Core.byId(C.ores, x.t), px, py, s.seed, r, c);
     g.globalAlpha = 1;
     const left = x.hp / Core.maxHp(r, x.t);
@@ -57,6 +59,45 @@ const View = (() => {
       poly([[x - z * .82, y - z * .2], [x - z * .35, y - z * .84], [x + z * .1, y - z * .8], [x - z * .25, y - z * .15]], hi);
     });
   };
+  // Surprises. (x, y) : centre du bloc, z : taille d'une case.
+  const special = (id, x, y, z, cellData) => {
+    const pulse = calm.matches ? .5 : (Math.sin(clock * 4) + 1) / 2;
+    const dot = (a, b, q, f) => { g.fillStyle = f; g.beginPath(); g.arc(x + a * z, y + b * z, q * z, 0, 7); g.fill(); };
+    const shape = (pts, f) => poly(pts.map(([a, b]) => [x + a * z, y + b * z]), f);
+    if (id === 'geode') {
+      dot(0, 0, .36, '#2E2240'); dot(0, 0, .32, '#8E8AA6'); dot(0, 0, .25, '#4A3370');
+      shape([[-.2, .1], [-.12, -.12], [-.02, .14]], '#A483D1'); shape([[-.08, .17], [.03, -.2], [.13, .15]], '#D9C6F2'); shape([[.06, .15], [.17, -.06], [.21, .1]], '#A483D1');
+      dot(.03, -.06, .025 + pulse * .03, '#fff');
+    } else if (id === 'gaz') {
+      dot(0, 0, .3 + pulse * .05, 'rgba(255,197,49,.35)');
+      dot(-.12, .06, .19, '#2E2240'); dot(.13, .08, .17, '#2E2240'); dot(.02, -.1, .2, '#2E2240');
+      dot(-.12, .06, .155, '#C6E04A'); dot(.13, .08, .135, '#C6E04A'); dot(.02, -.1, .165, '#C6E04A'); dot(0, .03, .13, '#C6E04A');
+      dot(-.04, -.16, .045, '#F6FFC4'); dot(-.17, .01, .035, '#F6FFC4');
+      shape([[.03, -.13], [-.07, .06], [0, .06], [-.03, .2], [.1, 0], [.03, 0]], '#2E2240');
+    } else if (id === 'champi') {
+      dot(0, -.06, .36, `rgba(255,240,184,${.2 + pulse * .25})`);
+      box(x - z * .13, y - z * .04, z * .26, z * .36, z * .1, '#2E2240'); box(x - z * .095, y - z * .02, z * .19, z * .305, z * .08, '#FFF0B8');
+      g.fillStyle = '#2E2240'; g.beginPath(); g.arc(x, y + z * .02, z * .34, Math.PI, 0); g.closePath(); g.fill();
+      g.fillStyle = '#F2545B'; g.beginPath(); g.arc(x, y, z * .3, Math.PI, 0); g.closePath(); g.fill();
+      dot(-.14, -.1, .06, '#fff'); dot(.04, -.19, .07, '#fff'); dot(.18, -.07, .045, '#fff');
+    } else if (id === 'givre') {
+      box(x - z * .42, y - z * .39, z * .84, z * .78, z * .08, '#2F6BE4'); box(x - z * .38, y - z * .35, z * .76, z * .68, z * .06, '#E4F8FF');
+      shape([[-.38, -.02], [-.02, -.35], [.16, -.35], [-.38, .16]], '#fff'); shape([[.38, -.05], [.38, .12], [.17, .33], [0, .33]], '#B9E6F7');
+      g.strokeStyle = '#2F6BE4'; g.lineWidth = z * .045; g.lineCap = 'round'; g.beginPath();
+      for (let i = 0; i < 3; i++) { const a = i * Math.PI / 3, p = Math.cos(a) * z * .2, q = Math.sin(a) * z * .2; g.moveTo(x - p, y - q); g.lineTo(x + p, y + q); }
+      g.stroke();
+    } else {
+      const k = (cellData?.h ?? C.heatSeconds) / C.heatSeconds;
+      dot(0, 0, .37 + pulse * .04 * k, `rgba(255,197,49,${.45 * k})`);
+      dot(0, 0, .33, '#2E2240'); dot(0, 0, .29, mix('#6F6C85', '#F2545B', k)); dot(0, .02, .22, mix('#8E8AA6', '#FF9A2E', k)); dot(0, .04, .13, mix('#A3A0B4', '#FFF0B8', k));
+      if (cellData && cellData.h < C.heatSeconds) {
+        const s = `x${Math.round(Core.heat(cellData))}`; g.font = `900 ${Math.round(z * .26)}px Rubik, sans-serif`; g.textAlign = 'center'; g.lineJoin = 'round';
+        g.strokeStyle = '#2E2240'; g.lineWidth = z * .08; g.strokeText(s, x, y + z * .1); g.fillStyle = '#fff'; g.fillText(s, x, y + z * .1);
+      }
+    }
+  };
+  // Dessine une surprise dans un petit canvas de l'interface
+  const portrait = (el, id) => { el.width = el.height = 192; g = el.getContext('2d'); special(id, 96, 100, 210); g = main; };
   const chest = (x, y, S) => {
     box(x - S * .32, y - S * .24, S * .64, S * .52, S * .07, '#2E2240');
     box(x - S * .28, y - S * .2, S * .56, S * .18, S * .05, '#F2545B');
@@ -176,6 +217,7 @@ const View = (() => {
       g.strokeStyle = '#2E2240'; g.lineWidth = 5; g.strokeText(t.s, x, y); g.fillStyle = t.f; g.fillText(t.s, x, y);
     }
     g.globalAlpha = 1;
+    if (flash > 0) { flash -= dt * 2.2; if (!calm.matches) { g.fillStyle = `rgba(255,240,184,${Math.max(0, flash) * .8})`; g.fillRect(-9, -9, W + 18, H + 18); } }
     if (hint) { // doigt qui montre où appuyer
       const x = ox + hint.c * S + S * .5, y = hint.r * S - camY + S * .5, k = calm.matches ? 0 : (Math.sin(clock * 5) + 1) / 2;
       g.strokeStyle = '#fff'; g.lineWidth = 4; g.beginPath(); g.arc(x, y, S * (.2 + k * .22), 0, 7); g.stroke();
@@ -190,5 +232,5 @@ const View = (() => {
     for (let i = 0; i < n && bits.length < 240; i++) bits.push({ x: c + .2 + Math.random() * .6, y: r + .2 + Math.random() * .6, vx: (Math.random() - .5) * 7 * p, vy: -Math.random() * 7 * p, z: .06 + Math.random() * .1, t: .35 + Math.random() * .35, f });
   };
   const text = (r, c, s, f = '#fff', z = 17, t = .7) => { if (texts.length > 40) texts.shift(); texts.push({ x: c + .5, y: r + .4, s, f, z, t, max: t }); };
-  return { draw, cellAt, burst, text, shake: v => { shake = Math.max(shake, v); }, reset: () => { camY = null; mole.x = 2.5; mole.y = -1; mole.col = 2; bits = []; texts = []; }, col: () => mole.col, mole: () => ({ ...mole }), home: s => { const f = footing(s, null); mole.col = f.c; mole.x = f.c + .5; mole.y = f.r; mole.vy = 0; }, point: (r, c) => ({ x: ox + (c + .5) * S, y: (r + .5) * S - camY }) };
+  return { draw, portrait, flash: () => { flash = 1; }, cellAt, burst, text, shake: v => { shake = Math.max(shake, v); }, reset: () => { camY = null; mole.x = 2.5; mole.y = -1; mole.col = 2; bits = []; texts = []; }, col: () => mole.col, mole: () => ({ ...mole }), home: s => { const f = footing(s, null); mole.col = f.c; mole.x = f.c + .5; mole.y = f.r; mole.vy = 0; }, point: (r, c) => ({ x: ox + (c + .5) * S, y: (r + .5) * S - camY }) };
 })();

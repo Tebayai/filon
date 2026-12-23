@@ -4,17 +4,18 @@ const CONFIG = {
   cols: 6,
   layerSize: 25,
   rock: { hp: 7, hpGrowth: 1.08, value: 1, valueGrowth: 1.065, gateHp: 4, softStart: 0.36 },
+  // sp : surprises de la couche. Terre et Argile n'en ont pas, le temps d'apprendre à creuser.
   layers: [
     { name: 'Terre',      c: '#C98A55', bg: '#6E4630' },
     { name: 'Argile',     c: '#DB7355', bg: '#74362F' },
-    { name: 'Calcaire',   c: '#DCC9A0', bg: '#77684F' },
-    { name: 'Granit',     c: '#A3A0B4', bg: '#4F4B62' },
-    { name: 'Mousse',     c: '#7DB081', bg: '#365440' },
-    { name: 'Glace',      c: '#94CFE3', bg: '#38657D' },
-    { name: 'Améthyste',  c: '#A483D1', bg: '#4A3370' },
-    { name: 'Basalte',    c: '#6F6C85', bg: '#302D42' },
-    { name: 'Magma',      c: '#E2683C', bg: '#6B2420' },
-    { name: 'Noyau',      c: '#F0A1B4', bg: '#7D3553' },
+    { name: 'Calcaire',   c: '#DCC9A0', bg: '#77684F', sp: ['geode'] },
+    { name: 'Granit',     c: '#A3A0B4', bg: '#4F4B62', sp: ['gaz'] },
+    { name: 'Mousse',     c: '#7DB081', bg: '#365440', sp: ['champi'] },
+    { name: 'Glace',      c: '#94CFE3', bg: '#38657D', sp: ['givre'] },
+    { name: 'Améthyste',  c: '#A483D1', bg: '#4A3370', sp: ['geode', 'givre'] },
+    { name: 'Basalte',    c: '#6F6C85', bg: '#302D42', sp: ['gaz', 'champi'] },
+    { name: 'Magma',      c: '#E2683C', bg: '#6B2420', sp: ['magma'] },
+    { name: 'Noyau',      c: '#F0A1B4', bg: '#7D3553', sp: ['geode', 'gaz', 'champi', 'givre', 'magma'] },
   ],
   // from : profondeur d'apparition ; mult : valeur par rapport à la roche ; w : fréquence relative
   ores: [
@@ -26,6 +27,16 @@ const CONFIG = {
     { id: 'saphir',  name: 'Saphir',  from: 110, mult: 40, w: 1.6, c: '#2F6BE4' },
     { id: 'diamant', name: 'Diamant', from: 150, mult: 80, w: 0.9, c: '#9FF3F5' },
   ],
+  // Plus la couche est longue à traverser, plus la chance monte, pour garder une surprise toutes les quelques minutes.
+  // Surprises : chance par case, dureté et valeur par rapport à la roche. « at » : première apparition.
+  specials: [
+    { id: 'geode',  name: 'Géode',         at: 50,  chance: 0.03,  hp: 3,   mult: 4, text: 'Casse-la : la roche autour se change en minerai.' },
+    { id: 'gaz',    name: 'Poche de gaz',  at: 75,  chance: 0.045, hp: 1,   mult: 2, text: 'Elle explose, et fait sauter les poches voisines.' },
+    { id: 'champi', name: 'Champi turbo',  at: 100, chance: 0.065, hp: 1,   mult: 3, text: 'Ses spores triplent ta cadence pendant 6 secondes.' },
+    { id: 'givre',  name: 'Givre',         at: 125, chance: 0.03,  hp: 2,   mult: 2, text: 'Un seul se brise et tout le groupe éclate. Plus il est grand, plus ça paie.' },
+    { id: 'magma',  name: 'Magma vif',     at: 200, chance: 0.065, hp: 1.5, mult: 1, text: 'Une fortune à découvert, mais il refroidit. Fais vite !' },
+  ],
+  gasDamage: 30, turboSeconds: 6, comboMax: 12, heatSeconds: 12, heatMult: 30,
   oreChance: 0.2, oreHp: 1.5,
   chestChance: 0.012, chestMult: 25, chestPowerChance: 0.35,
   upgrades: [

@@ -11,7 +11,7 @@ const Core = (() => {
     active: {}, cool: {},          // secondes restantes
     seed: (Math.random() * 2 ** 31) | 0,
     top: 0, front: -1, rows: [],   // rows[0] est la ligne « top »
-    best: 0, goal: 0, shards: 0, runs: 0, time: 0, lastSeen: Date.now(), sound: true,
+    best: 0, goal: 0, shards: 0, runs: 0, seen: {}, time: 0, lastSeen: Date.now(), sound: true,
   });
 
   // Hasard reproductible par case
@@ -32,7 +32,31 @@ const Core = (() => {
   // Les premiers mètres sont plus tendres pour que le premier achat arrive vite.
   const rockHp = row => C.rock.hp * C.rock.hpGrowth ** row * Math.min(1, C.rock.softStart + row * 0.08);
   const rockValue = row => C.rock.value * C.rock.valueGrowth ** Math.max(0, row);
-  const maxHp = (row, type) => rockHp(row) * (isGate(row) ? C.rock.gateHp : 1) * (type === 'roche' ? 1 : C.oreHp);
+  const maxHp = (row, type) => rockHp(row) * (isGate(row) ? C.rock.gateHp : 1) * (type === 'roche' ? 1 : byId(C.specials, type)?.hp ?? C.oreHp);
+
+  // --- Surprises de couche ---
+  // Une première surprise est toujours placée dès la 3e ligne de la couche, le reste est tiré au sort.
+  const seeded = (seed, r, c, sp, i, n) => {
+    const local = r % C.layerSize;
+    if (c < 0 || c >= C.cols || local < 2 || isGate(r)) return false;
+    if (local === 2 && i === 0 && c === 1 + Math.floor(rnd(seed, r, 0, 50) * 4)) return true;
+    return rnd(seed, r, c, 60 + i) < sp.chance / Math.sqrt(n);
+  };
+  const specialAt = (seed, r, c) => {
+    const list = layer(r).sp || [];
+    for (let i = 0; i < list.length; i++) {
+      const sp = byId(C.specials, list[i]), at = (y, x) => seeded(seed, y, x, sp, i, list.length);
+      // Le givre pousse par plaques de 2 x 2 qui se rejoignent.
+      if (at(r, c) || (sp.id === 'givre' && r % C.layerSize > 2 && !isGate(r) && (at(r, c - 1) || at(r - 1, c) || at(r - 1, c - 1))) ||
+        (sp.id === 'givre' && r % C.layerSize === 2 && at(r, c - 1))) return sp.id;
+    }
+    return null;
+  };
+  const pickOre = (r, roll) => {
+    const list = C.ores.filter(o => o.from <= r);
+    let x = roll * list.reduce((a, o) => a + o.w, 0);
+    return (list.find(o => (x -= o.w) < 0) || list[0]).id;
+  };
 
   const makeRow = (seed, r) => Array.from({ length: C.cols }, (_, c) => {
     let t = 'roche';
@@ -40,10 +64,9 @@ const Core = (() => {
       const p = rnd(seed, r, c, 0);
       if (p < C.chestChance) t = 'coffre';
       else if (p < C.chestChance + C.oreChance) {
-        const list = C.ores.filter(o => o.from <= r);
-        let x = rnd(seed, r, c, 1) * list.reduce((a, o) => a + o.w, 0);
-        t = (list.find(o => (x -= o.w) < 0) || list[0]).id;
+        t = pickOre(r, rnd(seed, r, c, 1));
       }
+      if (t !== 'coffre' || r % C.layerSize === 2) t = specialAt(seed, r, c) || t;
     }
     return { t, hp: maxHp(r, t) };
   });
@@ -105,11 +128,48 @@ const Core = (() => {
   const genVisible = (s, g) => s.gen[g.id] > 0 || depth(s) >= g.from;
 
   // --- Minage ---
-  const breakCell = (s, r, c, ev) => {
-    const x = cell(s, r, c), t = x.t;
+  const heat = x => 1 + (C.heatMult - 1) * (x.h ?? C.heatSeconds) / C.heatSeconds;
+  const blast = (s, r, c, down, dmg, ev) => {
+    const level = s.front - 1;
+    ev.push({ type: 'boom', r, c });
+    for (let y = Math.max(r - 1, level); y <= r + down; y++) for (let x = c - 1; x <= c + 1; x++) {
+      const k = cell(s, y, x);
+      if (!k || k.hp <= 0) continue;
+      k.hp -= damage(s) * dmg;
+      if (k.hp <= 1e-9) breakCell(s, y, x, ev);
+    }
+  };
+  // Effet d'une surprise au moment où elle casse
+  const trigger = (s, t, r, c, level, ev) => {
+    if (t === 'gaz') blast(s, r, c, 1, C.gasDamage, ev);
+    else if (t === 'champi') { s.active.frenesie = Math.max(s.active.frenesie || 0, C.turboSeconds); ev.push({ type: 'turbo', r, c }); }
+    else if (t === 'geode') {
+      for (let y = Math.max(r - 1, level); y <= r + 1; y++) for (let x = c - 1; x <= c + 1; x++) {
+        const k = cell(s, y, x);
+        if (!k || k.hp <= 0 || k.t !== 'roche' || isGate(y)) continue;
+        k.t = pickOre(y, Math.random()); k.hp *= C.oreHp;
+      }
+      ev.push({ type: 'geode', r, c });
+    } else if (t === 'givre') {
+      const done = new Set([`${r},${c}`]), todo = [[r, c]], found = [];
+      while (todo.length) {
+        const [y, x] = todo.shift();
+        for (const [a, b] of [[y + 1, x], [y, x - 1], [y, x + 1], [y - 1, x]]) {
+          const k = cell(s, a, b), key = `${a},${b}`;
+          if (a < level || done.has(key) || !k || k.hp <= 0 || k.t !== 'givre') continue;
+          done.add(key); todo.push([a, b]); found.push([a, b]);
+        }
+      }
+      found.forEach(([a, b], i) => { if (cell(s, a, b)?.hp > 0) breakCell(s, a, b, ev, i + 1); });
+      if (found.length) ev.push({ type: 'combo', r, c, n: found.length + 1 });
+    }
+  };
+  // combo : rang dans une plaque de givre qui éclate (0 = bloc cassé directement)
+  const breakCell = (s, r, c, ev, combo = 0) => {
+    const x = cell(s, r, c), t = x.t, level = s.front - 1, sp = byId(C.specials, t);
     x.hp = 0; s.blocks++;
     const ore = byId(C.ores, t);
-    const mult = t === 'coffre' ? C.chestMult : ore ? ore.mult : 1;
+    const mult = t === 'coffre' ? C.chestMult : ore ? ore.mult : t === 'magma' ? heat(x) : sp ? Math.min(C.comboMax, sp.mult + combo) : 1;
     const amount = earn(s, rockValue(r) * mult * gain(s) * (isGate(r) ? 3 : 1));
     ev.push({ type: 'break', r, c, t, amount });
     if (t === 'coffre' && Math.random() < C.chestPowerChance) givePower(s, ev);
@@ -124,6 +184,7 @@ const Core = (() => {
       ensureRows(s);
       while (s.top < s.front - 8) { s.rows.shift(); s.top++; }
     }
+    if (sp && !combo) trigger(s, t, r, c, level, ev);
   };
   const givePower = (s, ev) => {
     const p = C.powers[Math.floor(Math.random() * C.powers.length)];
@@ -156,14 +217,7 @@ const Core = (() => {
     s.cool[id] = p.cooldown;
     if (p.duration) s.active[id] = p.duration;
     if (id === 'dynamite') {
-      const { r, c } = at, level = s.front - 1;
-      ev.push({ type: 'boom', r, c });
-      for (let y = Math.max(r - 1, level); y <= r + 2; y++) for (let x = c - 1; x <= c + 1; x++) {
-        const k = cell(s, y, x);
-        if (!k || k.hp <= 0) continue;
-        k.hp -= damage(s) * p.dmg;
-        if (k.hp <= 1e-9) breakCell(s, y, x, ev);
-      }
+      blast(s, at.r, at.c, 2, p.dmg, ev);
     }
     return ev;
   };
@@ -176,6 +230,10 @@ const Core = (() => {
     const got = basePassive(s) * (dt + 2 * boosted);
     earn(s, got);
     s.time += dt;
+    for (let r = Math.max(s.top, s.front - 1); r <= s.front + 1; r++) for (let c = 0; c < C.cols; c++) { // le magma découvert refroidit
+      const x = cell(s, r, c);
+      if (x && x.t === 'magma' && exposed(s, r, c)) x.h = Math.max(0, (x.h ?? C.heatSeconds) - dt);
+    }
     for (const k of ['active', 'cool']) for (const id in s[k]) s[k][id] = Math.max(0, s[k][id] - dt);
     return got;
   };
@@ -187,13 +245,17 @@ const Core = (() => {
     return { away, amount: earn(s, basePassive(s) * secs) };
   };
 
+  // Première rencontre avec une surprise : renvoyée une seule fois par joueur.
+  const unseen = s => (layer(s.front + 1).sp || []).map(id => byId(C.specials, id)).find(x => !s.seen[x.id]);
+  const discover = s => { const x = unseen(s); if (x) s.seen[x.id] = true; return x || null; };
+
   // --- Nouveau filon ---
   const shardsFor = d => d < C.prestigeDepth ? 0 : Math.floor(5 * ((d - 75) / 25) ** 1.5);
   const prestige = s => {
     const n = shardsFor(depth(s));
     if (!n) return null;
     const f = newState();
-    Object.assign(f, { shards: s.shards + n, runs: s.runs + 1, best: s.best, goal: s.goal, sound: s.sound, time: s.time,
+    Object.assign(f, { shards: s.shards + n, runs: s.runs + 1, best: s.best, seen: s.seen, goal: s.goal, sound: s.sound, time: s.time,
       blocks: s.blocks, crits: s.crits, powersUsed: s.powersUsed, earned: s.earned });
     ensureRows(f);
     return f;
@@ -251,10 +313,12 @@ const Core = (() => {
       s.stock[p.id] = Math.floor(num(d.stock?.[p.id], 0, 9));
       s.active[p.id] = num(d.active?.[p.id], 0, p.duration); s.cool[p.id] = num(d.cool?.[p.id], 0, p.cooldown);
     }
-    const types = new Set(['roche', 'coffre', ...C.ores.map(o => o.id)]);
+    const types = new Set(['roche', 'coffre', ...C.ores.map(o => o.id), ...C.specials.map(x => x.id)]);
+    for (const x of C.specials) if (d.seen?.[x.id] === true) s.seen[x.id] = true;
     const ok = Array.isArray(d.rows) && s.top <= s.front + 1 && s.top + d.rows.length > s.front && d.rows.length < 40 &&
       d.rows.every(r => Array.isArray(r) && r.length === C.cols && r.every(x => x && types.has(x.t) && (x.hp === null || Number.isFinite(x.hp))));
-    if (ok) s.rows = d.rows.map(r => r.map(x => ({ t: x.t, hp: x.hp })));
+    if (ok) s.rows = d.rows.map(r => r.map(x => ({ t: x.t, hp: x.hp, ...(Number.isFinite(x.h) ? { h: num(x.h, 0, C.heatSeconds) } : {}) })));
+    if (ok && !d.seen) s.rows.length = Math.min(s.rows.length, s.front + 2 - s.top); // partie d'avant les surprises : on les ajoute sous la taupe
     else { // carte illisible : on la régénère à la même profondeur
       s.top = Math.max(0, s.front); s.rows = [];
       if (s.front >= 0) { s.rows.push(makeRow(s.seed, s.front)); s.rows[0].forEach(x => x.hp = 0); }
@@ -267,6 +331,6 @@ const Core = (() => {
   const create = () => { const s = newState(); ensureRows(s); return s; };
   return { C, byId, create, load, save, layer, layerIndex, isGate, rockValue, maxHp, cell, isEmpty, lost, overhead, exposed, damage, damageAt, hitRate, rateAt,
     crit, critAt, tradeAt, gain, mileMult, genRate, passive, basePassive, depth, upgradeQuote, genQuote, buyUpgrade, buyGen, genVisible, hit,
-    powerCost, canPower, usePower, tick, offline, shardsFor, shardMult, prestige, goal, checkGoal, rnd };
+    powerCost, canPower, usePower, tick, offline, shardsFor, shardMult, prestige, goal, checkGoal, heat, unseen, discover, rnd };
 })();
 if (typeof module !== 'undefined') module.exports = Core;

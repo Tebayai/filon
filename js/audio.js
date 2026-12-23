@@ -27,6 +27,9 @@ const Sound = (() => {
     buy: () => tone(440, 740, .09, .05, 'triangle'),
     boom: () => { puff(260, .5, .7); tone(110, 35, .4, .16, 'sine'); },
     power: () => tone(300, 900, .22, .05, 'sawtooth'),
+    turbo: () => { tone(330, 1320, .35, .05, 'triangle'); },
+    ice: () => { puff(5000, .2, .16); [1760, 2093, 2637].forEach((f, i) => tone(f, f * .9, .14, .035, 'triangle', i * .05)); },
+    discover: () => { puff(400, .5, .3); [392, 523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, f, .3, .06, 'triangle', .1 + i * .09)); },
     win: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, f, .16, .06, 'triangle', i * .08)),
   };
   return {
