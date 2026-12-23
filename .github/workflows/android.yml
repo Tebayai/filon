@@ -1,0 +1,43 @@
+# Construit l'application et vérifie qu'elle démarre, se joue et garde la partie sur un téléphone simulé.
+name: Android
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [30, 34, 36]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: 21, cache: gradle }
+      - run: npm ci && npm run android
+      - name: Construire la version finale, signée avec une clé de test
+        run: |
+          keytool -genkeypair -keystore "$RUNNER_TEMP/test.jks" -alias test -keyalg RSA -validity 30 -dname CN=test -storepass testtest -keypass testtest
+          cd android && ./gradlew --no-daemon assembleRelease -Pandroid.injected.signing.store.file="$RUNNER_TEMP/test.jks" -Pandroid.injected.signing.store.password=testtest -Pandroid.injected.signing.key.alias=test -Pandroid.injected.signing.key.password=testtest
+      - name: Activer l'accélération du simulateur
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: ReactiveCircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: python3 scripts/test-android.py
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: captures-${{ matrix.api }}
+          path: captures/
