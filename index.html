@@ -14,12 +14,12 @@
     <canvas id="cv" tabindex="0" aria-label="Mine : reste appuyé sur un bloc pour creuser. Au clavier : flèches pour viser, espace pour creuser."></canvas>
     <header id="hud">
       <div class="cash"><svg class="coin" aria-hidden="true"><use href="#i-coin"/></svg><div><b id="money">0</b><span id="persec">+0 / s</span></div></div>
-      <div class="depth"><b id="depth">0 m</b><span id="layer">Terre</span></div>
+      <button class="depth" id="mapBtn" aria-label="Carte des mondes"><b id="depth">0 m</b><span><svg aria-hidden="true"><use href="#i-monde"/></svg><span id="layer">Terre</span></span></button>
       <button id="shopBtn" aria-label="Boutique"><svg aria-hidden="true"><use href="#i-boutique"/></svg><i></i></button>
       <button id="menuBtn" aria-label="Menu"><svg aria-hidden="true"><use href="#i-menu"/></svg></button>
     </header>
     <div id="goalRow"><div id="goal"><div class="fill"></div><span id="goalText"></span><b id="goalNum"></b></div>
-      <button id="questBtn" aria-label="Quête du jour, succès et musée"><svg aria-hidden="true"><use href="#i-trophee"/></svg><i></i></button></div>
+      <button id="questBtn" aria-label="Quêtes, musée et compagnons"><svg aria-hidden="true"><use href="#i-trophee"/></svg><i></i></button></div>
     <div id="toasts" aria-live="polite"></div>
     <div id="boosts"></div>
     <div id="powers" role="group" aria-label="Pouvoirs"></div>
@@ -64,6 +64,8 @@
   <symbol id="i-trophee" viewBox="0 0 40 40"><path d="M9 8H3c0 8 3 12 9 13M31 8h6c0 8-3 12-9 13" fill="none" stroke="#E09A12" stroke-width="3.500"/><path d="M8 3h24c1 14-3 23-12 24C11 26 7 17 8 3z" fill="#FFC531"/><path d="M12 6h5c0 8 0 12 2 17-5-3-7-9-7-17z" fill="#FFF0B8"/><path d="M17 26h6v6h-6z" fill="#E09A12"/><rect x="10" y="31" width="20" height="6" rx="2" fill="#5B4680"/></symbol>
   <symbol id="i-coffre" viewBox="0 0 40 40"><rect x="3" y="7" width="34" height="28" rx="5" fill="#2E2240"/><path d="M6 18v-4a4 4 0 014-4h20a4 4 0 014 4v4z" fill="#F2545B"/><path d="M6 21h28v11H6z" fill="#D93E47"/><rect x="16" y="16" width="8" height="10" rx="2" fill="#FFC531"/></symbol>
   <symbol id="i-geode" viewBox="0 0 40 40"><circle cx="20" cy="20" r="18" fill="#2E2240"/><circle cx="20" cy="20" r="15.500" fill="#8E8AA6"/><circle cx="20" cy="20" r="12" fill="#4A3370"/><path d="M10 25l4-11 5 13z" fill="#A483D1"/><path d="M16 28l5-18 6 17z" fill="#D9C6F2"/><path d="M23 27l6-10 1 8z" fill="#A483D1"/></symbol>
+  <symbol id="i-monde" viewBox="0 0 40 40"><circle cx="20" cy="20" r="19" fill="#2E2240"/><circle cx="20" cy="20" r="16" fill="#6FBF73"/><circle cx="20" cy="20" r="12.500" fill="#C98A55"/><circle cx="20" cy="20" r="8.500" fill="#E2683C"/><circle cx="20" cy="20" r="4.500" fill="#FFE27A"/></symbol>
+  <symbol id="i-oeuf" viewBox="0 0 40 40"><path d="M20 2c10 0 16 13 16 21 0 9-7 15-16 15S4 32 4 23C4 15 10 2 20 2z" fill="#2E2240"/><path d="M20 5c8 0 13 11 13 18 0 7-5 12-13 12S7 30 7 23C7 16 12 5 20 5z" fill="#FFF6DC"/><circle cx="15" cy="17" r="3.500" fill="#FFC531"/><circle cx="25" cy="13" r="2.500" fill="#FFC531"/><circle cx="26" cy="25" r="4" fill="#FFC531"/><circle cx="16" cy="28" r="3" fill="#FFC531"/></symbol>
   <symbol id="i-chaine" viewBox="0 0 40 40"><path d="M3 25l5-9 9 2 3 9-8 7z" fill="#C2447F"/><path d="M3 25l5-9 5 9-1 9z" fill="#F9A8CC"/><path d="M13 14l6-10 10 3 2 9-9 6z" fill="#E09A12"/><path d="M13 14l6-10 4 9-1 9z" fill="#FFF0B8"/><path d="M23 29l5-8 8 2 2 8-7 6z" fill="#2A5DB8"/><path d="M23 29l5-8 4 8-1 8z" fill="#9CC8FF"/></symbol>
   <symbol id="i-os" viewBox="0 0 40 40"><g transform="rotate(-40 20 20)"><g fill="#2E2240"><rect x="8" y="14" width="24" height="12"/><circle cx="8" cy="15" r="6.500"/><circle cx="8" cy="25" r="6.500"/><circle cx="32" cy="15" r="6.500"/><circle cx="32" cy="25" r="6.500"/></g><g fill="#FFF6DC"><rect x="8" y="16.500" width="24" height="7"/><circle cx="8" cy="15.500" r="4.500"/><circle cx="8" cy="24.500" r="4.500"/><circle cx="32" cy="15.500" r="4.500"/><circle cx="32" cy="24.500" r="4.500"/></g></g></symbol>
   <symbol id="i-diamant" viewBox="0 0 40 40"><path d="M20 1l14 13-14 25L6 14z" fill="#2A5DB8"/><path d="M20 4l11 10-11 20L9 14z" fill="#6FAEFF"/><path d="M20 4l5 10H15z" fill="#E0EDFF"/><path d="M15 14h10l-5 20z" fill="#9CC8FF"/></symbol>

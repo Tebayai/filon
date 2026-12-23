@@ -137,7 +137,10 @@
       } else if (e.type === 'bone') {
         const f = Core.byId(C.fossils.list, e.id), full = e.have === C.fossils.parts;
         card(full ? 'Squelette complet !' : 'Fossile trouvé !', f.name, e.won ? `Nouvelle taupe : ${e.won.name}. Elle t’attend au musée.` : full ? 'Il est exposé en entier au musée.' : `Morceau ${e.have} / ${C.fossils.parts}. Il est au musée, dans les quêtes.`, el => View.fossilIcon(el));
-      } else if (e.type === 'fossilGems') { toast('Fossile en double', `+${e.n} gemmes roses`); play('win'); }
+      } else if (e.type === 'spare') { toast(e.what, `+${e.n} gemmes roses`); play('win'); }
+      else if (e.type === 'egg') { const p = Core.byId(C.pets.list, e.id); card('Œuf trouvé !', 'Un compagnon dort dedans', `Casse ${p.hatch} blocs pour le faire éclore.`, el => View.eggArt(el, p.c, 0)); }
+      else if (e.type === 'hatch') { const p = Core.byId(C.pets.list, e.id); card('Ton œuf a éclos !', p.name, `${p.text}. ${S.pet === p.id ? 'Il te suit déjà.' : 'Choisis-le dans tes compagnons.'}`, el => View.petArt(el, p.id)); }
+      else if (e.type === 'heart') { View.flash(); View.shake(24); play('boom'); setTimeout(openEnding, 900); }
       else if (e.type === 'shatter') { View.burst(e.r, e.c, '#E4F8FF', 10, 1.5); play('ice'); }
       else if (e.type === 'bolt') { View.bolt(e.r, e.c); View.burst(e.r, e.c, '#FFE27A', 9, 1.6); View.shake(4); play('bolt'); }
       else if (e.type === 'boom') { View.shake(16); for (let x = -1; x < 2; x++) for (let y = 0; y < 2; y++) View.burst(e.r + y, e.c + x, x ? '#FFC531' : '#F2545B', 12, 2); play('boom'); }
@@ -283,7 +286,7 @@
     });
     $('code').value = toCode();
   };
-  const wipe = () => open('<h2>Tout effacer ?</h2><p>La partie, le record, les gemmes, les diamants, les bonus, les fossiles et les cosmétiques seront perdus. Rien ne permet de les récupérer sans code de partie.</p><div class="row"><button class="btn main" data-a="back">Garder ma partie</button><button class="btn bad" data-a="yes">Effacer</button></div>',
+  const wipe = () => open('<h2>Tout effacer ?</h2><p>La partie, le record, les gemmes, les diamants, les bonus, les fossiles, les compagnons et les cosmétiques seront perdus. Rien ne permet de les récupérer sans code de partie.</p><div class="row"><button class="btn main" data-a="back">Garder ma partie</button><button class="btn bad" data-a="yes">Effacer</button></div>',
     { back: menu, yes: () => { swap(Core.create()); dlg.close(); } });
   $('menuBtn').addEventListener('click', menu);
 
@@ -344,10 +347,10 @@
   const askRebirth = () => {
     const n = Core.gemsFor(Core.depth(S)); if (!n) return;
     open(`<h2>Faire un rebirth ?</h2><div class="hero">${icon('gemme')}+${fmt(n)}</div>
-      <p><b>Tu gardes</b> tes gemmes, tes diamants, tes bonus, tes méga pioches, tes cosmétiques, ton musée et ton record.</p><p><b>Tu perds</b> ton argent, tes améliorations et tes générateurs.</p><p>Plus tu descends avant, plus tu gagnes de gemmes : la prochaine est à ${Core.nextGem(Core.depth(S))} m.</p>
+      <p><b>Tu gardes</b> tes gemmes, tes diamants, tes bonus, tes méga pioches, tes cosmétiques, tes compagnons, ton musée et ton record.</p><p><b>Tu perds</b> ton argent, tes améliorations et tes générateurs.</p><p>Plus tu descends avant, plus tu gagnes de gemmes : la prochaine est à ${Core.nextGem(Core.depth(S))} m.</p>
       <div class="row"><button class="btn pink" data-a="go">Repartir de la surface</button><button class="btn" data-a="back">Pas maintenant</button></div>`, {
       back: openShop,
-      go: () => { const s = Core.rebirth(S); if (!s) return; swap(s); View.flash(); Sound.play('discover'); shopTab = 'rebirth'; openShop(); },
+      go: () => { const s = Core.rebirth(S); if (!s) return; swap(s); View.flash(); Sound.play('discover'); shopTab = 'rebirth'; openShop(); if (C.pets.list.some(p => p.runs === S.runs)) hintEgg(); },
     });
   };
   $('shopBtn').addEventListener('click', openShop); $('presBtn').addEventListener('click', openShop);
@@ -365,24 +368,40 @@
       <div class="bones">${C.fossils.list.map(f => { const k = S.bones[f.id].filter(Boolean).length;
         return `<div class="${k === C.fossils.parts ? 'full' : ''}"><canvas data-bones="${f.id}"></canvas><b>${k ? f.name : '???'}</b><small>${f.where}</small><span class="num">${k} / ${C.fossils.parts}</span></div>`; }).join('')}</div></div>`;
   };
+  const friends = () => {
+    const wanted = Core.eggWanted(S);
+    return `<p>Certains rebirths font apparaître un œuf quelque part dans la mine. Trouve-le, puis casse des blocs pour le faire éclore. Un seul compagnon te suit à la fois.</p>
+      <div class="perks">${C.pets.list.map(p => {
+        const own = S.pets[p.id], on = S.pet === p.id, warm = S.egg?.id === p.id, open = S.runs >= p.runs;
+        const text = own ? p.text : warm ? `Éclot dans ${S.egg.left} bloc${S.egg.left > 1 ? 's' : ''}` : wanted === p ? 'Son œuf est caché dans la mine' : open ? 'Son œuf viendra après celui d’avant' : `Œuf à partir de ${p.runs} rebirths`;
+        const bar = own || (open && !warm) ? '' : `<span class="bar"><i style="transform:scaleX(${warm ? 1 - S.egg.left / p.hatch : S.runs / p.runs})"></i></span>`;
+        return `<${own ? 'button' : 'div'} class="item perk mega${on ? ' worn' : own ? ' own' : open ? '' : ' no'}"${own ? ` data-pet="${p.id}" aria-pressed="${on}"` : ''}><canvas data-art="${p.id}"></canvas><span><strong>${own ? p.name : '???'}</strong><span class="fx">${text}</span>${bar}</span><span class="buy num">${on ? 'Te suit' : own ? 'Choisir' : warm ? 'Couve' : open ? 'À trouver' : `${S.runs} / ${p.runs}`}</span></${own ? 'button' : 'div'}>`;
+      }).join('')}</div>`;
+  };
   const openQuests = () => {
     const q = Core.questInfo(S), scroll = dlg.classList.contains('shop') ? dlg.scrollTop : 0, can = q.done && !q.claimed;
     // À récupérer d'abord, terminés à la fin
     const list = C.feats.map(f => Core.feat(S, f.id)).sort((a, b) => (b.done - a.done) || (a.over - b.over));
-    const tabs = [['quetes', 'Quêtes et succès'], ['musee', 'Musée']];
-    open(`<div class="shoptop"><div class="shophead"><h2>${questTab === 'musee' ? 'Musée' : 'Quêtes'}</h2><span class="purse num">${icon('gemme')}${fmt(S.gems)}</span><button class="x" data-a="close" aria-label="Fermer">×</button></div>
-      <div class="shoptabs" role="tablist">${tabs.map(([id, name]) => `<button role="tab" data-quest="${id}" aria-selected="${id === questTab}">${name}</button>`).join('')}</div></div>` + (questTab === 'musee' ? museum() : `
+    const tabs = [['quetes', 'Quêtes'], ['musee', 'Musée'], ['amis', 'Compagnons']];
+    open(`<div class="shoptop"><div class="shophead"><h2>${tabs.find(x => x[0] === questTab)[1]}</h2><span class="purse num">${icon('gemme')}${fmt(S.gems)}</span><button class="x" data-a="close" aria-label="Fermer">×</button></div>
+      <div class="shoptabs" role="tablist">${tabs.map(([id, name]) => `<button role="tab" data-quest="${id}" aria-selected="${id === questTab}">${name}</button>`).join('')}</div></div>` + (questTab === 'musee' ? museum() : questTab === 'amis' ? friends() : `
       <div class="quest${can ? ' ok' : ''}"><div><strong>Quête du jour</strong><p>${q.text}</p><span class="bar"><i style="transform:scaleX(${q.have / q.need})"></i></span></div>
         <button class="buy num" data-claim="daily" aria-disabled="${!can}">${q.claimed ? 'Fait' : icon('gemme') + '+' + C.daily.gems}</button>
         <small>${q.claimed ? 'Bravo !' : `${q.have} / ${q.need}.`} Nouvelle quête dans ${span(untilMidnight())}.</small></div>
       <h3>Succès</h3><div class="perks">${list.map(f => `<button class="item perk${f.done ? ' ok' : ''}${f.over ? ' over' : ''}" data-claim="${f.id}" aria-disabled="${!f.done}">${icon(f.icon)}<span><strong><span>${f.name}</span><span class="lv num">${f.tier} / ${f.tiers.length}</span></strong><span class="fx">${f.text.replace('{n}', f.need.toLocaleString('fr-FR'))}</span><span class="bar"><i style="transform:scaleX(${f.have / f.need})"></i></span></span><span class="buy num">${f.over ? 'Fini' : icon('gemme') + '+' + f.gems}</span></button>`).join('')}</div>`));
     dlg.classList.add('shop'); dlg.scrollTop = scroll;
+    dlg.querySelectorAll('[data-art]').forEach(el => {
+      const p = Core.byId(C.pets.list, el.dataset.art);
+      if (S.pets[p.id] || S.runs < p.runs) View.petArt(el, p.id); else View.eggArt(el, p.c, S.egg?.id === p.id ? 1 - S.egg.left / p.hatch : 0);
+    });
     dlg.querySelectorAll('[data-bones]').forEach(el => View.skeleton(el, el.dataset.bones, S.bones[el.dataset.bones]));
     dlg.querySelectorAll('.look canvas').forEach(el => View.preview(el, { ...Core.look(S), skin: Core.byId(C.skins, el.parentNode.dataset.look) }));
   };
   dlg.addEventListener('click', e => {
     const tab = e.target.closest('[data-quest]')?.dataset.quest;
     if (tab) { questTab = tab; openQuests(); dlg.scrollTop = 0; dlg.querySelector(`[data-quest=${tab}]`).focus(); return; }
+    const pet = e.target.closest('[data-pet]')?.dataset.pet;
+    if (pet) { if (Core.wearPet(S, pet)) { Sound.unlock(); Sound.play('buy'); persist(); refresh(); openQuests(); dlg.querySelector(`[data-pet=${pet}]`).focus(); } return; }
     const id = e.target.closest('[data-claim]')?.dataset.claim; if (!id) return;
     if (!(id === 'daily' ? Core.claimQuest(S) : Core.claimFeat(S, id))) return;
     Sound.unlock(); Sound.play('win'); persist(); refresh(); openQuests();
@@ -397,6 +416,32 @@
     if (q.done && !q.claimed) ready.push([`q${S.quest.day}`, 'Quête du jour terminée', C.daily.gems]);
     for (const [key, title, gems] of ready) if (told && !told.has(key)) { toast(title, `+${gems} gemme${gems > 1 ? 's' : ''} à récupérer`); Sound.play('win'); }
     told = new Set([...(told || []), ...ready.map(x => x[0])]);
+  };
+
+  // --- Carte des mondes et fin du niveau 1 ---
+  const openMap = () => {
+    const best = Math.min(S.best, C.heart.depth), goal = C.heart.depth;
+    open(`<div class="shoptop"><div class="shophead"><h2>Carte des mondes</h2><button class="x" data-a="close" aria-label="Fermer">×</button></div></div>
+      <div class="world"><canvas></canvas><div><small>Niveau 1</small><b>La Terre</b><p>${S.ended ? `Cœur atteint en ${span(S.ended)} de jeu. Bravo !` : `Descends à ${goal} m pour atteindre son cœur.`}</p><span class="bar"><i style="transform:scaleX(${S.ended ? 1 : best / goal})"></i></span><span class="num">${S.ended ? 'Terminé' : `Record : ${best} / ${goal} m`}</span></div></div>
+      <div class="world soon"><canvas></canvas><div><small>Niveau 2</small><b>La Lune</b><p>${S.ended ? 'Ta taupe est prête à décoller.' : 'De nouvelles roches, loin d’ici.'}</p><span class="tag">Prochainement</span></div></div>`);
+    dlg.classList.add('map');
+    const [earth, moon] = dlg.querySelectorAll('canvas'); View.planet(earth, best); View.moon(moon);
+  };
+  $('mapBtn').addEventListener('click', openMap);
+  const openEnding = () => {
+    open(`<canvas class="scene"></canvas><h2>Tu as atteint le cœur de la Terre !</h2><p>Le niveau 1 est terminé. Tu peux continuer à creuser aussi loin que tu veux, en attendant la Lune.</p>
+      <dl><dt>Temps de jeu</dt><dd>${span(S.ended)}</dd><dt>Rebirths</dt><dd>${S.runs}</dd><dt>Blocs cassés</dt><dd>${fmt(S.blocks)}</dd></dl>
+      <div class="hero">${icon('gemme')}+${C.heart.gems}</div>
+      <div class="row"><button class="btn main" data-a="close">Continuer à creuser</button><button class="btn" data-a="map">Voir la carte des mondes</button></div>`, { map: openMap });
+    dlg.classList.add('end'); Sound.play('discover'); persist();
+    const el = dlg.querySelector('.scene'), t0 = performance.now(), step = now => { if (!el.isConnected || !dlg.open) return; View.ending(el, S, (now - t0) / 1000); requestAnimationFrame(step); };
+    requestAnimationFrame(step);
+  };
+  // Un œuf vient d'apparaître dans la mine : on l'annonce une fois la fenêtre fermée
+  const hintEgg = () => {
+    const p = Core.eggWanted(S); if (!p) return;
+    const tell = () => card('Nouveau compagnon', 'Un œuf est caché en bas', 'Ouvre l’œil en creusant. Tout est expliqué dans le trophée, onglet Compagnons.', el => View.eggArt(el, p.c, 0));
+    if (dlg.open) dlg.addEventListener('close', tell, { once: true }); else tell();
   };
 
   const welcome = away => {
@@ -436,7 +481,7 @@
     S = s || Core.create();
     const away = Core.offline(S, Date.now()), late = Core.daily(S, today());
     if (late) toast('Quête d’hier récupérée', `+${late} gemmes roses`);
-    View.home(S); Sound.set(S.sound); setQty(1); persist(); welcome(away);
+    View.home(S); Sound.set(S.sound); setQty(1); persist(); welcome(away); if (!Object.keys(S.pets).length) hintEgg();
     last = performance.now(); requestAnimationFrame(frame);
     if (location.hash === '#test') window.__filon = { get S() { return S; }, Events, View, Core, swap }; // pour les tests automatiques
   };

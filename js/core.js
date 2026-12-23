@@ -14,7 +14,8 @@ const Core = (() => {
     best: 0, goal: 0, gems: 0, perks: Object.fromEntries(C.perks.map(p => [p.id, 0])), runs: 0, bonusIn: C.events.first, seen: {},
     stats: { dug: 0, ores: 0, chests: 0, specials: 0, caught: 0, gens: 0, days: 0, bestChain: 0 }, feats: Object.fromEntries(C.feats.map(f => [f.id, 0])), quest: null,
     blue: 0, own: { skins: { base: true }, picks: { base: true } }, wear: { skins: 'base', picks: 'base' },
-    chain: 0, slip: 0, bones: Object.fromEntries(C.fossils.list.map(f => [f.id, Array(C.fossils.parts).fill(false)])), megas: {}, mega: null, time: 0, lastSeen: Date.now(), sound: true,
+    chain: 0, slip: 0, bones: Object.fromEntries(C.fossils.list.map(f => [f.id, Array(C.fossils.parts).fill(false)])), megas: {}, mega: null,
+    pets: {}, pet: null, egg: null, ended: 0, time: 0, lastSeen: Date.now(), sound: true,
   });
 
   // Hasard reproductible par case
@@ -32,10 +33,11 @@ const Core = (() => {
     return i < n ? l : { ...l, name: `${l.name} ${Math.floor(i / n) + 1}` };
   };
   const isGate = row => (row + 1) % C.layerSize === 0;
+  const isHeart = row => row === C.heart.depth - 1;
   // Les premiers mètres sont plus tendres pour que le premier achat arrive vite.
-  const rockHp = row => C.rock.hp * C.rock.hpGrowth ** row * Math.min(1, C.rock.softStart + row * 0.08);
+  const rockHp = row => C.rock.hp * C.rock.hpGrowth ** Math.min(row, C.rock.deep) * C.rock.deepGrowth ** Math.max(0, row - C.rock.deep) * Math.min(1, C.rock.softStart + row * 0.08);
   const rockValue = row => C.rock.value * C.rock.valueGrowth ** Math.max(0, row);
-  const maxHp = (row, type) => rockHp(row) * (isGate(row) ? C.rock.gateHp : 1) * (type === 'roche' ? 1 : type === 'fossile' ? C.fossils.hp : byId(C.specials, type)?.hp ?? C.oreHp);
+  const maxHp = (row, type) => rockHp(row) * (isGate(row) ? C.rock.gateHp : 1) * (isHeart(row) ? C.heart.hp : 1) * (type === 'roche' ? 1 : type === 'fossile' ? C.fossils.hp : type === 'oeuf' ? C.pets.hp : byId(C.specials, type)?.hp ?? C.oreHp);
 
   // --- Surprises de couche ---
   // Une première surprise est toujours placée dès la 3e ligne de la couche, le reste est tiré au sort.
@@ -62,8 +64,16 @@ const Core = (() => {
   };
 
   const perk = (s, id) => s.perks[id] * byId(C.perks, id).step;
-  const makeRow = (s, r) => rowFor(s.seed, r, 1 + perk(s, 'chance'));
-  const rowFor = (seed, r, luck) => Array.from({ length: C.cols }, (_, c) => {
+  // --- Compagnons ---
+  const petFx = (s, k) => byId(C.pets.list, s.pet)?.fx[k] || 0;
+  const slack = s => C.chain.slack + petFx(s, 'slack');
+  const eggWanted = s => s.egg ? null : C.pets.list.find(p => s.runs >= p.runs && !s.pets[p.id]) || null; // le compagnon dont l'œuf est caché dans la mine
+  const makeRow = (s, r) => {
+    const row = rowFor(s.seed, r, 1 + perk(s, 'chance'), 1 + petFx(s, 'bones'));
+    if (eggWanted(s) && r > 3 && !isGate(r)) row.forEach((x, c) => { if (x.t === 'roche' && rnd(s.seed, r, c, 80) < C.pets.chance) { x.t = 'oeuf'; x.hp = maxHp(r, 'oeuf'); } });
+    return row;
+  };
+  const rowFor = (seed, r, luck, bones) => Array.from({ length: C.cols }, (_, c) => {
     let t = 'roche';
     if (!isGate(r) && r > 0) {
       const p = rnd(seed, r, c, 0);
@@ -72,7 +82,7 @@ const Core = (() => {
         t = pickOre(r, rnd(seed, r, c, 1));
       }
       if (t !== 'coffre' || r % C.layerSize === 2) t = specialAt(seed, r, c) || t;
-      if (r % C.layerSize !== 2 && rnd(seed, r, c, 70) < C.fossils.chance) t = 'fossile';
+      if (r % C.layerSize !== 2 && rnd(seed, r, c, 70) < C.fossils.chance * bones) t = 'fossile';
     }
     return { t, hp: maxHp(r, t) };
   });
@@ -96,9 +106,9 @@ const Core = (() => {
   };
 
   // --- Statistiques du joueur ---
-  const gainPerk = s => 1 + perk(s, 'gains');
-  const damageAt = (s, n) => (1 + n) * 2 ** Math.floor(n / 25) * (1 + perk(s, 'force'));
-  const rateAt = (n, s) => (C.baseRate + n * 0.25) * (s ? 1 + perk(s, 'vitesse') : 1);
+  const gainPerk = s => (1 + perk(s, 'gains')) * (1 + petFx(s, 'gains'));
+  const damageAt = (s, n) => (1 + n) * 2 ** Math.floor(n / 25) * (1 + perk(s, 'force')) * (1 + petFx(s, 'force'));
+  const rateAt = (n, s) => (C.baseRate + n * 0.25) * (s ? (1 + perk(s, 'vitesse')) * (1 + petFx(s, 'rate')) : 1);
   const critAt = n => 0.04 + n * 0.02;
   const tradeAt = n => 1.1 ** n;
   const damage = s => damageAt(s, s.up.pioche);
@@ -176,9 +186,10 @@ const Core = (() => {
   const breakCell = (s, r, c, ev, combo = 0) => {
     const x = cell(s, r, c), t = x.t, level = s.front - 1, sp = byId(C.specials, t);
     x.hp = 0; s.blocks++;
-    if (t === 'fossile') findBone(s, r, c, ev); else if (t === 'coffre') s.stats.chests++; else if (sp) s.stats.specials++; else if (t !== 'roche') s.stats.ores++;
+    if (s.egg && --s.egg.left <= 0) hatch(s, r, c, ev);
+    if (t === 'fossile') findBone(s, r, c, ev); else if (t === 'oeuf') findEgg(s, r, c, ev); else if (t === 'coffre') s.stats.chests++; else if (sp) s.stats.specials++; else if (t !== 'roche') s.stats.ores++;
     const ore = byId(C.ores, t);
-    const mult = t === 'coffre' ? C.chestMult : ore ? ore.mult : t === 'fossile' ? C.fossils.mult : t === 'magma' ? heat(x) : sp ? Math.min(C.comboMax, sp.mult + combo) : 1;
+    const mult = t === 'coffre' ? C.chestMult : ore ? ore.mult : t === 'fossile' ? C.fossils.mult : t === 'oeuf' ? C.pets.mult : t === 'magma' ? heat(x) : sp ? Math.min(C.comboMax, sp.mult + combo) : 1;
     const amount = earn(s, rockValue(r) * mult * gain(s) * chainMult(s.chain) * (isGate(r) ? 3 : 1));
     ev.push({ type: 'break', r, c, t, amount });
     if (t === 'coffre' && Math.random() < C.chestPowerChance) givePower(s, ev);
@@ -188,7 +199,8 @@ const Core = (() => {
       s.best = Math.max(s.best, depth(s));
       if (isGate(r)) {
         const bonus = earn(s, rockValue(r) * 30 * gain(s));
-        ev.push({ type: 'layer', row: r + 1, bonus });
+        if (isHeart(r) && !s.ended) { s.ended = Math.max(1, Math.floor(s.time)); s.gems += C.heart.gems; ev.push({ type: 'heart', r, c }); }
+        else ev.push({ type: 'layer', row: r + 1, bonus });
         givePower(s, ev);
       }
       ensureRows(s);
@@ -196,11 +208,23 @@ const Core = (() => {
     }
     if (sp && !combo) trigger(s, t, r, c, level, ev);
   };
+  const findEgg = (s, r, c, ev) => {
+    const p = eggWanted(s);
+    if (!p) { s.gems += C.pets.extra; ev.push({ type: 'spare', r, c, what: 'Œuf en double', n: C.pets.extra }); return; }
+    s.egg = { id: p.id, left: p.hatch };
+    ev.push({ type: 'egg', r, c, id: p.id });
+  };
+  const hatch = (s, r, c, ev) => {
+    const id = s.egg.id;
+    s.pets[id] = true; s.egg = null; s.pet ??= id;
+    ev.push({ type: 'hatch', r, c, id });
+  };
+  const wearPet = (s, id) => { if (!s.pets[id]) return null; s.pet = s.pet === id ? null : id; s.slip = Math.min(s.slip, slack(s)); return 'worn'; };
   const complete = (s, id) => s.bones[id].every(Boolean);
   const skeletons = s => C.fossils.list.filter(f => complete(s, f.id)).length;
   const findBone = (s, r, c, ev) => { // toujours un morceau qui manque, sinon des gemmes
     const f = C.fossils.list.find(x => r < x.to), left = s.bones[f.id].map((ok, i) => ok ? -1 : i).filter(i => i >= 0);
-    if (!left.length) { s.gems += C.fossils.extra; ev.push({ type: 'fossilGems', r, c, n: C.fossils.extra }); return; }
+    if (!left.length) { s.gems += C.fossils.extra; ev.push({ type: 'spare', r, c, what: 'Fossile en double', n: C.fossils.extra }); return; }
     s.bones[f.id][left[Math.floor(Math.random() * left.length)]] = true;
     const n = skeletons(s), won = complete(s, f.id) ? C.skins.find(x => x.bones === n) : null;
     if (won) s.own.skins[won.id] = true;
@@ -209,7 +233,7 @@ const Core = (() => {
   // Le bloc visé vient de casser : la chaîne monte, tient ou retombe. La dalle d'une couche ne compte pas.
   const chainStep = (s, t, r, c, ev) => {
     if (t === 'roche') {
-      if (isGate(r) || !s.chain || ++s.slip <= C.chain.slack) return;
+      if (isGate(r) || !s.chain || ++s.slip <= slack(s)) return;
       ev.push({ type: 'chainLost', r, c, n: s.chain, mult: chainMult(s.chain) });
       s.chain = s.slip = 0;
       return;
@@ -370,7 +394,7 @@ const Core = (() => {
   };
   const look = s => ({ skin: byId(C.skins, s.wear.skins), pick: byId(C.picks, s.wear.picks) });
   // Ce qui survit à un rebirth
-  const KEEP = ['gems', 'perks', 'blue', 'bonusIn', 'own', 'wear', 'megas', 'mega', 'bones', 'runs', 'best', 'seen', 'stats', 'feats', 'quest', 'goal',
+  const KEEP = ['gems', 'perks', 'blue', 'bonusIn', 'own', 'wear', 'megas', 'mega', 'bones', 'pets', 'pet', 'egg', 'ended', 'runs', 'best', 'seen', 'stats', 'feats', 'quest', 'goal',
     'sound', 'time', 'blocks', 'crits', 'powersUsed', 'earned'];
   const rebirth = s => {
     const n = gemsFor(depth(s));
@@ -421,7 +445,7 @@ const Core = (() => {
   const stat = (s, id) => id === 'powers' ? s.powersUsed
     : id === 'found' ? C.specials.filter(x => s.seen[x.id]).length
     : id === 'looks' ? ['skins', 'picks'].reduce((a, k) => a + C[k].filter(x => x.cost && s.own[k][x.id]).length, 0)
-    : id === 'skeletons' ? skeletons(s) : s.stats[id] ?? s[id];
+    : id === 'skeletons' ? skeletons(s) : id === 'pets' ? Object.keys(s.pets).length : s.stats[id] ?? s[id];
   const questInfo = s => {
     const q = byId(C.daily.list, s.quest.id), have = Math.max(0, Math.min(q.need, stat(s, q.id) - s.quest.base));
     return { ...q, have, done: have >= q.need, claimed: s.quest.claimed };
@@ -470,7 +494,13 @@ const Core = (() => {
       if (d.own?.[kind]?.[x.id] === true) s.own[kind][x.id] = true;
       if (d.wear?.[kind] === x.id && s.own[kind][x.id]) s.wear[kind] = x.id;
     }
-    s.chain = Math.floor(num(d.chain, 0, 1e6)); s.slip = Math.floor(num(d.slip, 0, C.chain.slack));
+    s.chain = Math.floor(num(d.chain, 0, 1e6)); 
+    for (const p of C.pets.list) if (d.pets?.[p.id] === true) s.pets[p.id] = true;
+    s.pet = s.pets[d.pet] ? d.pet : null;
+    const egg = byId(C.pets.list, d.egg?.id);
+    if (egg && !s.pets[egg.id]) s.egg = { id: egg.id, left: Math.max(1, Math.floor(num(d.egg.left, egg.hatch, egg.hatch))) };
+    s.ended = Math.floor(num(d.ended, 0));
+    s.slip = Math.floor(num(d.slip, 0, slack(s)));
     for (const f of C.fossils.list) s.bones[f.id] = s.bones[f.id].map((_, i) => d.bones?.[f.id]?.[i] === true);
     for (const x of C.skins) if (x.bones) { if (skeletons(s) >= x.bones) s.own.skins[x.id] = true; else { delete s.own.skins[x.id]; if (s.wear.skins === x.id) s.wear.skins = 'base'; } }
     for (const m of C.megas) if (d.megas?.[m.id] === true) s.megas[m.id] = true;
@@ -483,7 +513,7 @@ const Core = (() => {
       s.active[p.id] = num(d.active?.[p.id], 0, p.duration); s.cool[p.id] = num(d.cool?.[p.id], 0, p.cooldown);
     }
     for (const e of C.events.list) if (e.duration) s.active[e.id] = num(d.active?.[e.id], 0, e.duration);
-    const types = new Set(['roche', 'coffre', 'fossile', ...C.ores.map(o => o.id), ...C.specials.map(x => x.id)]);
+    const types = new Set(['roche', 'coffre', 'fossile', 'oeuf', ...C.ores.map(o => o.id), ...C.specials.map(x => x.id)]);
     for (const x of C.specials) if (d.seen?.[x.id] === true) s.seen[x.id] = true;
     const ok = Array.isArray(d.rows) && s.top <= s.front + 1 && s.top + d.rows.length > s.front && d.rows.length < 40 &&
       d.rows.every(r => Array.isArray(r) && r.length === C.cols && r.every(x => x && types.has(x.t) && (x.hp === null || Number.isFinite(x.hp))));
@@ -493,6 +523,7 @@ const Core = (() => {
       s.top = Math.max(0, s.front); s.rows = [];
       if (s.front >= 0) { s.rows.push(makeRow(s, s.front)); s.rows[0].forEach(x => x.hp = 0); }
     }
+    s.rows.forEach((row, i) => row.forEach(x => { if (x.hp > 0) x.hp = Math.min(x.hp, maxHp(s.top + i, x.t)); })); // roche adoucie depuis la sauvegarde
     s.best = Math.max(s.best, depth(s));
     ensureRows(s);
     return s;
@@ -501,6 +532,6 @@ const Core = (() => {
   const create = () => { const s = newState(); ensureRows(s); return s; };
   return { C, byId, create, load, save, layer, layerIndex, isGate, rockValue, maxHp, cell, isEmpty, lost, overhead, exposed, damage, damageAt, hitRate, rateAt,
     crit, critAt, tradeAt, gain, mileMult, genRate, passive, basePassive, depth, upgradeQuote, genQuote, buyUpgrade, buyGen, genVisible, hit,
-    powerCost, canPower, usePower, catchEvent, tick, offline, gemsFor, perkCost, buyPerk, nextGem, buyBlue, wear, wearMega, area, burn, chainMult, complete, skeletons, look, rebirth, goal, checkGoal, daily, questInfo, claimQuest, feat, claimFeat, rewards, heat, unseen, discover, rnd };
+    powerCost, canPower, usePower, catchEvent, tick, offline, gemsFor, perkCost, buyPerk, nextGem, buyBlue, wear, wearMega, area, burn, chainMult, complete, skeletons, look, isHeart, eggWanted, slack, wearPet, rebirth, goal, checkGoal, daily, questInfo, claimQuest, feat, claimFeat, rewards, heat, unseen, discover, rnd };
 })();
 if (typeof module !== 'undefined') module.exports = Core;

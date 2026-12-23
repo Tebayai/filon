@@ -3,7 +3,9 @@ const CONFIG = {
   saveKey: 'filon.save.v1',
   cols: 6,
   layerSize: 25,
-  rock: { hp: 7, hpGrowth: 1.08, value: 1, valueGrowth: 1.065, gateHp: 4, softStart: 0.36 },
+  rock: { hp: 7, hpGrowth: 1.08, value: 1, valueGrowth: 1.065, gateHp: 4, softStart: 0.36, deep: 150, deepGrowth: 1.038 },
+  // Fin du niveau 1 : la dalle à cette profondeur est le cœur de la Terre. hp : dureté par rapport à une dalle.
+  heart: { depth: 250, hp: 1, gems: 100 },
   // sp : surprises de la couche. Terre et Argile n'en ont pas, le temps d'apprendre à creuser.
   layers: [
     { name: 'Terre',      c: '#C98A55', bg: '#6E4630' },
@@ -51,6 +53,18 @@ const CONFIG = {
       { id: 'tortue',    name: 'Tortue',    from: 100, to: 125,      where: 'Mousse' },
       { id: 'raptor',    name: 'Raptor',    from: 125, to: 175,      where: 'Glace et Améthyste' },
       { id: 'mammouth',  name: 'Mammouth',  from: 175, to: Infinity, where: 'Basalte et au-delà' },
+    ],
+  },
+  // Compagnons : l'œuf n'apparaît dans la mine qu'à partir de « runs » rebirths, dans l'ordre de la liste,
+  // puis éclot après « hatch » blocs cassés. Un seul suit la taupe. extra : gemmes pour un œuf en trop.
+  pets: {
+    chance: 0.002, hp: 3, mult: 10, extra: 3,
+    list: [
+      { id: 'luciole',  name: 'Luciole',       runs: 3,  hatch: 250,  c: '#FFC531', text: '+15 % d’argent gagné',        fx: { gains: 0.15 } },
+      { id: 'chauve',   name: 'Chauve-souris', runs: 5,  hatch: 500,  c: '#8B5FD0', text: '+10 % de cadence',            fx: { rate: 0.1 } },
+      { id: 'golem',    name: 'Petit golem',   runs: 10, hatch: 900,  c: '#5DAE8B', text: '+25 % de force de pioche',    fx: { force: 0.25 } },
+      { id: 'fantome',  name: 'Fantôme',       runs: 15, hatch: 1400, c: '#7DB6FF', text: 'Une roche de plus tolérée dans la chaîne', fx: { slack: 1 } },
+      { id: 'dragon',   name: 'Dragonnet',     runs: 25, hatch: 2000, c: '#F2545B', text: 'Fossiles deux fois plus fréquents', fx: { bones: 1 } },
     ],
   },
   gasDamage: 30, turboSeconds: 6, comboMax: 12, heatSeconds: 12, heatMult: 30,
@@ -117,6 +131,7 @@ const CONFIG = {
     { id: 'jours',    icon: 'trophee',  name: 'Fidèle',       stat: 'days',     text: 'Quêtes du jour finies : {n}',   tiers: [[3, 3], [14, 8]] },
     { id: 'chaine',   icon: 'chaine',   name: 'Sans fausse note', stat: 'bestChain', text: 'Chaîne de {n} minerais',   tiers: [[6, 1], [12, 3], [25, 8]] },
     { id: 'musee',    icon: 'os',       name: 'Paléontologue', stat: 'skeletons', text: 'Squelettes complets : {n}', tiers: [[1, 5], [3, 10], [6, 25]] },
+    { id: 'compagnons', icon: 'oeuf',   name: 'Bien entouré', stat: 'pets',     text: 'Compagnons éclos : {n}',        tiers: [[1, 3], [3, 8], [5, 20]] },
   ],
   // Rebirth : gemmes roses gagnées selon la profondeur, dépensées en bonus permanents.
   // Prix d'un bonus : cost x (niveau + 1). step : gain par niveau.
