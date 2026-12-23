@@ -118,14 +118,17 @@
   // --- Viser et creuser ---
   const solidUnder = ({ r, c }) => { // doigt au-dessus du vide : on vise le bloc atteignable juste dessous
     if (c < 0 || c >= C.cols) return null;
-    for (let y = r; y <= r + 3; y++) { if (Core.exposed(S, y, c)) return { r: y, c }; if (!Core.isEmpty(S, y, c)) return null; }
+    for (let y = r; y <= r + 8; y++) { if (Core.exposed(S, y, c)) return { r: y, c }; if (!Core.isEmpty(S, y, c)) return null; }
     return null;
   };
   const cv = $('cv');
+  let warned = -1e4;
   const at = e => { const b = cv.getBoundingClientRect(); return { x: e.clientX - b.left, y: e.clientY - b.top }; };
   cv.addEventListener('pointerdown', e => {
     if (e.button) return;
     Sound.unlock(); pointer = { id: e.pointerId, ...at(e) }; keyAim = null; acc = Math.max(acc, 1);
+    const q = View.cellAt(pointer.x, pointer.y), x = Core.cell(S, q.r, q.c);
+    if (x && x.hp > 0 && Core.lost(S, q.r) && performance.now() - warned > 2500) { warned = performance.now(); toast('Trop tard', 'La taupe ne remonte jamais'); }
     try { cv.setPointerCapture(e.pointerId); } catch { /* pointeur déjà relâché */ }
   });
   cv.addEventListener('pointermove', e => { if (pointer?.id === e.pointerId) Object.assign(pointer, at(e)); });
@@ -136,7 +139,8 @@
 
   const defaultAim = () => {
     let best = null;
-    for (let r = S.front + 1; r >= S.top && !best; r--) for (const c of [2, 3, 1, 4, 0, 5]) if (Core.exposed(S, r, c)) { best = { r, c }; break; }
+    const near = [0, 1, 2, 3, 4, 5].sort((a, b) => Math.abs(a - View.col()) - Math.abs(b - View.col())); // au plus près de la taupe
+    for (let r = S.front + 1; r >= S.top && !best; r--) for (const c of near) if (Core.exposed(S, r, c)) { best = { r, c }; break; }
     return best;
   };
   const ARROWS = { ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0] };
@@ -148,7 +152,7 @@
     if (ARROWS[e.key]) {
       e.preventDefault();
       const from = keyAim || defaultAim(), [dr, dc] = ARROWS[e.key];
-      keyAim = { r: Math.max(S.front - 2, S.top, 0, Math.min(S.front + 3, from.r + dr)), c: Math.max(0, Math.min(C.cols - 1, from.c + dc)) };
+      keyAim = { r: Math.max(S.front, 0, Math.min(S.front + 3, from.r + dr)), c: Math.max(0, Math.min(C.cols - 1, from.c + dc)) };
     } else if (e.key === ' ') { e.preventDefault(); Sound.unlock(); keyDig = true; keyAim ??= defaultAim(); }
   });
   addEventListener('keyup', e => { if (e.key === ' ') keyDig = false; });

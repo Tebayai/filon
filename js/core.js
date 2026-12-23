@@ -56,7 +56,11 @@ const Core = (() => {
     const x = cell(s, r, c);
     return !!x && x.hp <= 0;
   };
+  // On ne remonte jamais : seuls les blocs au niveau de la taupe (ligne « front ») ou plus bas s'attaquent.
+  // Comme rien n'est creusé sous cette ligne, la taupe a toujours un sol sous les pieds.
+  const lost = (s, r) => r < s.front;
   const exposed = (s, r, c) => {
+    if (lost(s, r)) return false;
     const x = cell(s, r, c);
     return !!x && x.hp > 0 && (isEmpty(s, r - 1, c) || isEmpty(s, r + 1, c) || isEmpty(s, r, c - 1) || isEmpty(s, r, c + 1));
   };
@@ -151,9 +155,9 @@ const Core = (() => {
     s.cool[id] = p.cooldown;
     if (p.duration) s.active[id] = p.duration;
     if (id === 'dynamite') {
-      const { r, c } = at;
+      const { r, c } = at, level = s.front;
       ev.push({ type: 'boom', r, c });
-      for (let y = r - 1; y <= r + 2; y++) for (let x = c - 1; x <= c + 1; x++) {
+      for (let y = Math.max(r - 1, level); y <= r + 2; y++) for (let x = c - 1; x <= c + 1; x++) {
         const k = cell(s, y, x);
         if (!k || k.hp <= 0) continue;
         k.hp -= damage(s) * p.dmg;
@@ -260,7 +264,7 @@ const Core = (() => {
   };
 
   const create = () => { const s = newState(); ensureRows(s); return s; };
-  return { C, byId, create, load, save, layer, layerIndex, isGate, rockValue, maxHp, cell, isEmpty, exposed, damage, damageAt, hitRate, rateAt,
+  return { C, byId, create, load, save, layer, layerIndex, isGate, rockValue, maxHp, cell, isEmpty, lost, exposed, damage, damageAt, hitRate, rateAt,
     crit, critAt, tradeAt, gain, mileMult, genRate, passive, basePassive, depth, upgradeQuote, genQuote, buyUpgrade, buyGen, genVisible, hit,
     powerCost, canPower, usePower, tick, offline, shardsFor, shardMult, prestige, goal, checkGoal, rnd };
 })();

@@ -3,7 +3,7 @@ const View = (() => {
   const C = CONFIG, cv = document.getElementById('cv'), g = cv.getContext('2d');
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   let W = 0, H = 0, S = 60, ox = 0, camY = null, shake = 0, swing = 0, clock = 0;
-  const mole = { x: 2.5, y: -1, dir: 1 };
+  const mole = { x: 2.5, y: -1, dir: 1, vy: 0, from: -1 };
   let bits = [], texts = [];
 
   const resize = () => {
@@ -41,8 +41,10 @@ const View = (() => {
       g.strokeStyle = open ? '#2E2240' : k.bg; g.lineWidth = S * .06; g.strokeRect(px + S * .13, py + S * .14, S * .74, S * .64);
       for (const [a, b] of [[.13, .14], [.87, .14], [.13, .78], [.87, .78]]) { g.fillStyle = '#C9C6DA'; g.beginPath(); g.arc(px + S * a, py + S * b, S * .055, 0, 7); g.fill(); }
     }
+    if (Core.lost(s, r)) g.globalAlpha = .3; // minerai manqué
     if (x.t === 'coffre') chest(px + S / 2, py + S * .46, S);
     else if (x.t !== 'roche') ore(Core.byId(C.ores, x.t), px, py, s.seed, r, c);
+    g.globalAlpha = 1;
     const left = x.hp / Core.maxHp(r, x.t);
     if (left < .999) cracks(px, py, 1 - left, s.seed, r, c);
   };
@@ -102,15 +104,33 @@ const View = (() => {
     g.restore();
   };
 
-  // La taupe se place dans la case vide voisine de la cible.
-  const place = (s, t, dt) => {
-    let gx = mole.x, gy = mole.y;
+  // Case où la taupe pose les pieds : à côté de la cible au même niveau, sinon dessus. Sans cible, au fond du trou.
+  const footing = (s, t) => {
+    const col = Math.floor(mole.x);
     if (t) {
-      const spot = [[-1, 0], [0, -1], [0, 1], [1, 0]].map(([y, x]) => ({ r: t.r + y, c: t.c + x })).find(q => Core.isEmpty(s, q.r, q.c));
-      if (spot) { gx = spot.c + .5; gy = spot.r; if (t.c !== spot.c) mole.dir = Math.sign(t.c - spot.c); }
+      const spot = [[0, -1], [0, 1], [-1, 0]].map(([y, x]) => ({ r: t.r + y, c: t.c + x })).filter(q => Core.isEmpty(s, q.r, q.c))
+        .sort((a, b) => (b.r - a.r) || Math.abs(a.c - col) - Math.abs(b.c - col))[0];
+      if (spot) return spot;
     }
-    const k = 1 - Math.exp(-dt * 16);
-    mole.x += (gx - mole.x) * k; mole.y += (gy - mole.y) * k;
+    let best = col;
+    if (s.front >= 0) {
+      const free = [...Array(C.cols).keys()].filter(c => Core.isEmpty(s, s.front, c));
+      best = free.sort((a, b) => Math.abs(a - col) - Math.abs(b - col))[0] ?? col;
+    }
+    return { r: s.front, c: best };
+  };
+  const place = (s, t, dt) => {
+    const f = footing(s, t), gx = f.c + .5;
+    if (t && t.c !== f.c) mole.dir = Math.sign(t.c - f.c);
+    mole.x += (gx - mole.x) * (1 - Math.exp(-dt * 16));
+    if (f.r < mole.y) { mole.y += (f.r - mole.y) * (1 - Math.exp(-dt * 16)); mole.vy = 0; mole.from = mole.y; return; }
+    if (f.r === mole.y || Math.abs(gx - mole.x) > .35) return;
+    if (!mole.vy) mole.from = mole.y;
+    mole.vy += 38 * dt; mole.y += mole.vy * dt;           // chute
+    if (mole.y >= f.r) {
+      mole.y = f.r; mole.vy = 0;
+      if (f.r - mole.from > 1.2) { shake = Math.max(shake, 5); burst(f.r + .5, f.c, '#EFEAF5', 8, .6); }
+    }
   };
 
   const draw = (s, dt, { target, busy, hint, focus }) => {
@@ -169,5 +189,5 @@ const View = (() => {
     for (let i = 0; i < n && bits.length < 240; i++) bits.push({ x: c + .2 + Math.random() * .6, y: r + .2 + Math.random() * .6, vx: (Math.random() - .5) * 7 * p, vy: -Math.random() * 7 * p, z: .06 + Math.random() * .1, t: .35 + Math.random() * .35, f });
   };
   const text = (r, c, s, f = '#fff', z = 17, t = .7) => { if (texts.length > 40) texts.shift(); texts.push({ x: c + .5, y: r + .4, s, f, z, t, max: t }); };
-  return { draw, cellAt, burst, text, shake: v => { shake = Math.max(shake, v); }, reset: () => { camY = null; mole.x = 2.5; mole.y = -1; bits = []; texts = []; }, home: s => { mole.y = s.front; }, point: (r, c) => ({ x: ox + (c + .5) * S, y: (r + .5) * S - camY }) };
+  return { draw, cellAt, burst, text, shake: v => { shake = Math.max(shake, v); }, reset: () => { camY = null; mole.x = 2.5; mole.y = -1; bits = []; texts = []; }, col: () => Math.floor(mole.x), mole: () => ({ ...mole }), home: s => { const f = footing(s, null); mole.x = f.c + .5; mole.y = f.r; mole.vy = 0; }, point: (r, c) => ({ x: ox + (c + .5) * S, y: (r + .5) * S - camY }) };
 })();
