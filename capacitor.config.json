@@ -1,0 +1,9 @@
+{
+  "appId": "com.tebayai.filon",
+  "appName": "Filon",
+  "webDir": "www",
+  "backgroundColor": "#2E2240",
+  "plugins": {
+    "SystemBars": { "style": "DARK" }
+  }
+}
