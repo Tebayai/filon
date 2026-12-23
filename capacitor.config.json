@@ -3,6 +3,8 @@
   "appName": "Filon",
   "webDir": "www",
   "backgroundColor": "#2E2240",
+  "android": { "minWebViewVersion": 99 },
+  "server": { "errorPath": "mise-a-jour.html" },
   "plugins": {
     "SystemBars": { "style": "DARK" }
   }

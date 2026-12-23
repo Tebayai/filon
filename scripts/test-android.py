@@ -1,4 +1,5 @@
 """Essaie l'application sur le téléphone ou le simulateur branché : démarrage hors connexion, jeu, bouton retour, sauvegarde."""
+import json
 import re
 import subprocess
 import sys
@@ -60,9 +61,9 @@ def tap(text):
     shell(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
 
 
-def start():
+def start(expected="Mine"):
     shell(f"am start -W -n {APP}/.MainActivity")
-    wait("Mine")
+    wait(expected)
 
 
 def record():
@@ -75,10 +76,16 @@ def record():
 
 adb("install", "-r", APK)
 shell("svc wifi disable; svc data disable")
+webview = int(re.search(r"Current WebView package.*?, (\d+)\.", shell("dumpsys webviewupdate"))[1])
+if webview < json.loads(Path("capacitor.config.json").read_text())["android"]["minWebViewVersion"]:
+    start("Une mise à jour est nécessaire")
+    shot("1-demarrage")
+    ok(f"WebView {webview} trop ancienne, l'application propose la mise à jour")
+    sys.exit()
 start()
 time.sleep(2)
 shot("1-demarrage")
-ok(f"démarre sans connexion ({shell('dumpsys webviewupdate | grep -m1 Current').strip()})")
+ok(f"démarre sans connexion (WebView {webview})")
 
 _, x1, y1, x2, y2 = wait("Mine")
 x, y = x1 + (x2 - x1) * 7 // 12, y1 + int((y2 - y1) * 0.58 + (x2 - x1) / 12)
