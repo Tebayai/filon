@@ -45,7 +45,14 @@
     o.em.style.transform = `scaleX(${q.n ? Math.min(1, S.money / q.cost) : 0})`;
     return ok;
   };
+  // Les menus prennent la teinte de la couche traversée. Jaune, rose et bleu restent réservés aux achats.
+  let tint = null;
+  const theme = () => {
+    const l = Core.layer(Math.max(0, S.front)); if (l === tint) return; tint = l;
+    for (const [k, v] of [['--fond', l.bg], ['--lilas', View.mix(l.c, '#ffffff', .8)], ['--trait', View.mix(l.c, '#ffffff', .52)], ['--carte', View.mix(l.c, '#ffffff', .88)]]) document.documentElement.style.setProperty(k, v);
+  };
   const refresh = () => {
+    theme();
     set($('money'), fmt(S.money)); set($('persec'), `+${fmt(Core.passive(S))} / s`);
     document.querySelector('.cash').classList.toggle('boost', S.active.ruee > 0 || S.active.piece > 0);
     const on = C.events.list.filter(e => S.active[e.id] > 0), key = on.map(e => e.id).join();
@@ -102,36 +109,48 @@
   };
 
   // Grande carte au moment d'une découverte. Elle couvre la zone déjà creusée et ne bloque pas le jeu.
-  const reveal = sp => {
-    $('disc')?.remove();
+  const card = (small, title, text, paint) => {
+    if ($('disc')) return void setTimeout(card, 800, small, title, text, paint); // une carte à la fois
     const el = document.createElement('div'); el.id = 'disc';
-    el.innerHTML = '<canvas></canvas><div><small>Découverte !</small><b></b><span></span></div>';
-    el.querySelector('b').textContent = sp.name; el.querySelector('span').textContent = sp.text;
-    View.portrait(el.querySelector('canvas'), sp.id);
+    el.innerHTML = '<canvas></canvas><div><small></small><b></b><span></span></div>';
+    el.querySelector('small').textContent = small; el.querySelector('b').textContent = title; el.querySelector('span').textContent = text;
+    paint(el.querySelector('canvas'));
     $('boosts').after(el); setTimeout(() => el.remove(), 6000);
     View.flash(); View.shake(14); Sound.play('discover'); persist();
   };
 
+  const reveal = sp => card('Découverte !', sp.name, sp.text, el => View.portrait(el, sp.id));
+
   // --- Effets des événements du jeu ---
+  const times = n => `x${String(n).replace('.', ',')}`;
   const show = ev => {
+    const heard = new Set(), play = (n, arg) => { if (!heard.has(n)) { heard.add(n); Sound.play(n, arg); } }; // une méga pioche casse plusieurs blocs : un seul son de chaque
     for (const e of ev) {
       if (e.type === 'hit') {
         View.burst(e.r, e.c, Core.layer(e.r).c, e.crit ? 7 : 2);
         if (e.crit) { View.text(e.r, e.c, `${fmt(e.d)} !`, '#FF7A80', 20); View.shake(5); }
-        Sound.play(e.crit ? 'crit' : 'hit');
+        play(e.crit ? 'crit' : 'hit');
       } else if (e.type === 'break') {
         const o = Core.byId(C.ores, e.t), sp = Core.byId(C.specials, e.t), rich = o || sp || e.t === 'coffre';
         View.burst(e.r, e.c, Core.layer(e.r).c, 9); if (rich) View.burst(e.r, e.c, o ? o.c : '#FFC531', 12, 1.3);
         View.text(e.r, e.c, `+${fmt(e.amount)}`, rich ? '#FFC531' : '#fff', rich ? 23 : 17, rich ? 1 : .7);
-        if (e.t === 'coffre') { toast('Coffre trouvé', `+${fmt(e.amount)}`); Sound.play('win'); } else Sound.play(e.t === 'givre' ? 'ice' : o ? 'ore' : 'rock');
-      } else if (e.type === 'boom') { View.shake(16); for (let x = -1; x < 2; x++) for (let y = 0; y < 2; y++) View.burst(e.r + y, e.c + x, x ? '#FFC531' : '#F2545B', 12, 2); Sound.play('boom'); }
-      else if (e.type === 'geode') { for (let x = -1; x < 2; x++) for (let y = -1; y < 2; y++) View.burst(e.r + y, e.c + x, x ? '#A483D1' : '#D9C6F2', 6, 1.2); View.shake(7); Sound.play('win'); }
-      else if (e.type === 'turbo') { View.burst(e.r, e.c, '#F2545B', 16, 1.6); View.text(e.r - .5, e.c, 'Turbo !', '#FF7A80', 26, 1.2); Sound.play('turbo'); }
+        if (e.t === 'coffre') { toast('Coffre trouvé', `+${fmt(e.amount)}`); play('win'); } else play(e.t === 'givre' ? 'ice' : o ? 'ore' : 'rock', S.chain);
+      } else if (e.type === 'chain') {
+        if (e.up) { View.text(e.r - 1.1, e.c, `Chaîne ${times(e.mult)} !`, '#FFC531', 28, 1.3); View.shake(6); play('turbo'); }
+      } else if (e.type === 'chainLost') {
+        if (e.mult > 1) { View.text(e.r - 1.1, e.c, 'Chaîne perdue', '#fff', 20, 1); play('drop'); }
+      } else if (e.type === 'bone') {
+        const f = Core.byId(C.fossils.list, e.id), full = e.have === C.fossils.parts;
+        card(full ? 'Squelette complet !' : 'Fossile trouvé !', f.name, e.won ? `Nouvelle taupe : ${e.won.name}. Elle t’attend au musée.` : full ? 'Il est exposé en entier au musée.' : `Morceau ${e.have} / ${C.fossils.parts}. Il est au musée, dans les quêtes.`, el => View.fossilIcon(el));
+      } else if (e.type === 'fossilGems') { toast('Fossile en double', `+${e.n} gemmes roses`); play('win'); }
+      else if (e.type === 'boom') { View.shake(16); for (let x = -1; x < 2; x++) for (let y = 0; y < 2; y++) View.burst(e.r + y, e.c + x, x ? '#FFC531' : '#F2545B', 12, 2); play('boom'); }
+      else if (e.type === 'geode') { for (let x = -1; x < 2; x++) for (let y = -1; y < 2; y++) View.burst(e.r + y, e.c + x, x ? '#A483D1' : '#D9C6F2', 6, 1.2); View.shake(7); play('win'); }
+      else if (e.type === 'turbo') { View.burst(e.r, e.c, '#F2545B', 16, 1.6); View.text(e.r - .5, e.c, 'Turbo !', '#FF7A80', 26, 1.2); play('turbo'); }
       else if (e.type === 'combo') { View.text(e.r - .6, e.c, `Combo x${e.n}`, '#B9E6F7', 26, 1.3); View.shake(4 + e.n); }
       else if (e.type === 'layer') {
         const soon = C.specials.find(x => x.at === e.row + C.layerSize && !S.seen[x.id]);
         // Une découverte prend toute la lumière : la prime passe alors en petit.
-        toast(`${Core.layer(e.row).name} !`, `Prime : +${fmt(e.bonus)}${soon ? `. Quelque chose t’attend à ${soon.at} m…` : ''}`, !Core.unseen(S)); View.shake(12); Sound.play('win'); persist();
+        toast(`${Core.layer(e.row).name} !`, `Prime : +${fmt(e.bonus)}${soon ? `. Quelque chose t’attend à ${soon.at} m…` : ''}`, !Core.unseen(S)); View.shake(12); play('win'); persist();
       } else if (e.type === 'power') toast(`${Core.byId(C.powers, e.id).name} offerte`);
     }
   };
@@ -262,7 +281,7 @@
     });
     $('code').value = toCode();
   };
-  const wipe = () => open('<h2>Tout effacer ?</h2><p>La partie, le record, les gemmes, les diamants, les bonus et les cosmétiques seront perdus. Rien ne permet de les récupérer sans code de partie.</p><div class="row"><button class="btn main" data-a="back">Garder ma partie</button><button class="btn bad" data-a="yes">Effacer</button></div>',
+  const wipe = () => open('<h2>Tout effacer ?</h2><p>La partie, le record, les gemmes, les diamants, les bonus, les fossiles et les cosmétiques seront perdus. Rien ne permet de les récupérer sans code de partie.</p><div class="row"><button class="btn main" data-a="back">Garder ma partie</button><button class="btn bad" data-a="yes">Effacer</button></div>',
     { back: menu, yes: () => { swap(Core.create()); dlg.close(); } });
   $('menuBtn').addEventListener('click', menu);
 
@@ -285,12 +304,18 @@
       <div class="perks">${offers.map(n => { const ok = n <= most;
         return `<button class="item perk${ok ? ' ok' : ''}" data-blue="${n}" aria-disabled="${!ok}">${icon('diamant')}<span><strong>${fmt(n)} diamant${n > 1 ? 's bleus' : ' bleu'}</strong><span class="fx">${n === most && n !== 1 && n !== 5 ? 'Tout échanger' : ok ? 'Échanger' : `Il te manque ${fmt(n * C.blueRate - S.gems)} gemmes`}</span></span><span class="buy num">${icon('gemme')}${fmt(n * C.blueRate)}</span></button>`; }).join('')}</div>`;
   };
-  const styleShop = () => [['skins', 'Taupes'], ['picks', 'Pioches']].map(([kind, title]) => `<h3>${title}</h3><div class="looks">${C[kind].map(x => {
+  const styleShop = () => [['skins', 'Couleurs de taupe'], ['picks', 'Couleurs de pioche']].map(([kind, title]) => `<h3>${title}</h3><div class="looks">${C[kind].filter(x => !x.bones || S.own[kind][x.id]).map(x => {
     const own = S.own[kind][x.id], on = S.wear[kind] === x.id, ok = own || S.blue >= x.cost;
     return `<button class="look${on ? ' on' : ok ? ' ok' : ''}" data-kind="${kind}" data-look="${x.id}" aria-pressed="${on}" aria-disabled="${!ok}"><canvas></canvas><b>${x.name}</b><span class="num">${on ? 'Portée' : own ? 'Porter' : icon('diamant') + x.cost}</span></button>`;
   }).join('')}</div>`).join('');
+  const shape = m => `<svg viewBox="0 0 44 44" aria-hidden="true">${Array.from({ length: m.w * m.h }, (_, i) => { const z = 40 / Math.max(3, m.w), x = 22 - m.w * z / 2 + (i % m.w) * z, y = 22 - m.h * z / 2 + Math.floor(i / m.w) * z; return `<rect x="${x + .8}" y="${y + .8}" width="${z - 1.6}" height="${z - 1.6}" rx="2" fill="#5B4680"/><rect x="${x + .8}" y="${y + .8}" width="${z - 1.6}" height="${z - 4}" rx="2" fill="#F27DB2"/>`; }).join('')}</svg>`;
+  const megaShop = () => `<div class="rebirth"><strong>Méga pioches</strong><p>Elles frappent plusieurs blocs à pleine force et restent après un rebirth. Une seule à la fois. Pour la chaîne, seul le bloc visé compte.</p></div>
+    <div class="perks">${C.megas.map(m => {
+      const own = S.megas[m.id], on = S.mega === m.id, ok = own || S.gems >= m.cost;
+      return `<button class="item perk${on ? ' worn' : ok ? ' ok' : ''}" data-mega="${m.id}" aria-pressed="${on}" aria-disabled="${!ok}">${shape(m)}<span><strong>Pioche ${m.name}</strong><span class="fx">${on ? 'Appuie pour reprendre la pioche simple' : m.text}</span></span><span class="buy num">${on ? 'Équipée' : own ? 'Équiper' : icon('gemme') + m.cost}</span></button>`;
+    }).join('')}</div>`;
   // Un onglet = une entrée ici.
-  const SHOP = [{ id: 'rebirth', name: 'Rebirth', view: gemShop }, { id: 'diamants', name: 'Diamants', view: blueShop }, { id: 'style', name: 'Cosmétiques', view: styleShop }];
+  const SHOP = [{ id: 'rebirth', name: 'Rebirth', view: gemShop }, { id: 'megas', name: 'Pioches', view: megaShop }, { id: 'diamants', name: 'Diamants', view: blueShop }, { id: 'style', name: 'Style', view: styleShop }];
   let shopTab = SHOP[0].id;
   const openShop = () => {
     const tab = SHOP.find(x => x.id === shopTab), scroll = dlg.classList.contains('shop') ? dlg.scrollTop : 0;
@@ -304,17 +329,19 @@
   };
   const done = (sel, sound) => { Sound.unlock(); Sound.play(sound); persist(); refresh(); openShop(); const el = dlg.querySelector(sel); el?.focus(); el?.classList.add('bump'); };
   dlg.addEventListener('click', e => {
-    const b = e.target.closest('[data-shop],[data-perk],[data-blue],[data-look]'); if (!b) return;
-    const { shop, perk, blue, kind, look } = b.dataset;
+    const b = e.target.closest('[data-shop],[data-perk],[data-blue],[data-look],[data-mega]'); if (!b) return;
+    const { shop, perk, blue, kind, look, mega } = b.dataset;
     if (shop) { shopTab = shop; openShop(); dlg.scrollTop = 0; dlg.querySelector(`[data-shop=${shop}]`).focus(); }
     else if (perk) { if (Core.buyPerk(S, perk)) done(`[data-perk=${perk}]`, 'win'); }
     else if (blue) { if (Core.buyBlue(S, +blue)) done(`[data-blue="${blue}"]`, 'win'); }
+    else if (mega) { const got = Core.wearMega(S, mega); if (got) done(`[data-mega=${mega}]`, got === 'bought' ? 'discover' : 'buy'); }
+    else if (b.closest('#museum')) { if (Core.wear(S, kind, look)) { Sound.unlock(); Sound.play('buy'); persist(); openQuests(); } }
     else { const got = Core.wear(S, kind, look); if (got) done(`[data-kind=${kind}][data-look=${look}]`, got === 'bought' ? 'discover' : 'buy'); }
   });
   const askRebirth = () => {
     const n = Core.gemsFor(Core.depth(S)); if (!n) return;
     open(`<h2>Faire un rebirth ?</h2><div class="hero">${icon('gemme')}+${fmt(n)}</div>
-      <p><b>Tu gardes</b> tes gemmes, tes diamants, tes bonus, tes cosmétiques, ton record et ton carnet.</p><p><b>Tu perds</b> ton argent, tes améliorations et tes générateurs.</p><p>Plus tu descends avant, plus tu gagnes de gemmes : la prochaine est à ${Core.nextGem(Core.depth(S))} m.</p>
+      <p><b>Tu gardes</b> tes gemmes, tes diamants, tes bonus, tes méga pioches, tes cosmétiques, ton musée et ton record.</p><p><b>Tu perds</b> ton argent, tes améliorations et tes générateurs.</p><p>Plus tu descends avant, plus tu gagnes de gemmes : la prochaine est à ${Core.nextGem(Core.depth(S))} m.</p>
       <div class="row"><button class="btn pink" data-a="go">Repartir de la surface</button><button class="btn" data-a="back">Pas maintenant</button></div>`, {
       back: openShop,
       go: () => { const s = Core.rebirth(S); if (!s) return; swap(s); View.flash(); Sound.play('discover'); shopTab = 'rebirth'; openShop(); },
@@ -325,18 +352,34 @@
   // --- Quête du jour et succès ---
   const today = () => { const d = new Date(), z = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`; };
   const untilMidnight = () => { const d = new Date(); return (new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1) - d) / 1000; };
+  let questTab = 'quetes';
+  const museum = () => {
+    const n = Core.skeletons(S);
+    return `<div id="museum"><p>Chaque couche cache un squelette en ${C.fossils.parts} morceaux. Ils sont très rares. Complètes-en plusieurs pour gagner des couleurs de taupe introuvables en boutique.</p>
+      <div class="looks three">${C.skins.filter(x => x.bones).map(x => { const own = S.own.skins[x.id], on = S.wear.skins === x.id;
+        return `<button class="look${on ? ' on' : own ? ' ok' : ' no'}" data-kind="skins" data-look="${x.id}" aria-pressed="${on}" aria-disabled="${!own}"><canvas></canvas><b>${x.name}</b><span class="num">${on ? 'Portée' : own ? 'Porter' : `${n} / ${x.bones} ${icon('os')}`}</span></button>`; }).join('')}</div>
+      <h3>Squelettes complets : ${n} / ${C.fossils.list.length}</h3>
+      <div class="bones">${C.fossils.list.map(f => { const k = S.bones[f.id].filter(Boolean).length;
+        return `<div class="${k === C.fossils.parts ? 'full' : ''}"><canvas data-bones="${f.id}"></canvas><b>${k ? f.name : '???'}</b><small>${f.where}</small><span class="num">${k} / ${C.fossils.parts}</span></div>`; }).join('')}</div></div>`;
+  };
   const openQuests = () => {
     const q = Core.questInfo(S), scroll = dlg.classList.contains('shop') ? dlg.scrollTop : 0, can = q.done && !q.claimed;
     // À récupérer d'abord, terminés à la fin
     const list = C.feats.map(f => Core.feat(S, f.id)).sort((a, b) => (b.done - a.done) || (a.over - b.over));
-    open(`<div class="shophead"><h2>Quêtes</h2><span class="purse num">${icon('gemme')}${fmt(S.gems)}</span><button class="x" data-a="close" aria-label="Fermer">×</button></div>
+    const tabs = [['quetes', 'Quêtes et succès'], ['musee', 'Musée']];
+    open(`<div class="shophead"><h2>${questTab === 'musee' ? 'Musée' : 'Quêtes'}</h2><span class="purse num">${icon('gemme')}${fmt(S.gems)}</span><button class="x" data-a="close" aria-label="Fermer">×</button></div>
+      <div class="shoptabs" role="tablist">${tabs.map(([id, name]) => `<button role="tab" data-quest="${id}" aria-selected="${id === questTab}">${name}</button>`).join('')}</div>` + (questTab === 'musee' ? museum() : `
       <div class="quest${can ? ' ok' : ''}"><div><strong>Quête du jour</strong><p>${q.text}</p><span class="bar"><i style="transform:scaleX(${q.have / q.need})"></i></span></div>
         <button class="buy num" data-claim="daily" aria-disabled="${!can}">${q.claimed ? 'Fait' : icon('gemme') + '+' + C.daily.gems}</button>
         <small>${q.claimed ? 'Bravo !' : `${q.have} / ${q.need}.`} Nouvelle quête dans ${span(untilMidnight())}.</small></div>
-      <h3>Succès</h3><div class="perks">${list.map(f => `<button class="item perk${f.done ? ' ok' : ''}${f.over ? ' over' : ''}" data-claim="${f.id}" aria-disabled="${!f.done}">${icon(f.icon)}<span><strong><span>${f.name}</span><span class="lv num">${f.tier} / ${f.tiers.length}</span></strong><span class="fx">${f.text.replace('{n}', f.need.toLocaleString('fr-FR'))}</span><span class="bar"><i style="transform:scaleX(${f.have / f.need})"></i></span></span><span class="buy num">${f.over ? 'Fini' : icon('gemme') + '+' + f.gems}</span></button>`).join('')}</div>`);
+      <h3>Succès</h3><div class="perks">${list.map(f => `<button class="item perk${f.done ? ' ok' : ''}${f.over ? ' over' : ''}" data-claim="${f.id}" aria-disabled="${!f.done}">${icon(f.icon)}<span><strong><span>${f.name}</span><span class="lv num">${f.tier} / ${f.tiers.length}</span></strong><span class="fx">${f.text.replace('{n}', f.need.toLocaleString('fr-FR'))}</span><span class="bar"><i style="transform:scaleX(${f.have / f.need})"></i></span></span><span class="buy num">${f.over ? 'Fini' : icon('gemme') + '+' + f.gems}</span></button>`).join('')}</div>`));
     dlg.classList.add('shop'); dlg.scrollTop = scroll;
+    dlg.querySelectorAll('[data-bones]').forEach(el => View.skeleton(el, el.dataset.bones, S.bones[el.dataset.bones]));
+    dlg.querySelectorAll('.look canvas').forEach(el => View.preview(el, { ...Core.look(S), skin: Core.byId(C.skins, el.parentNode.dataset.look) }));
   };
   dlg.addEventListener('click', e => {
+    const tab = e.target.closest('[data-quest]')?.dataset.quest;
+    if (tab) { questTab = tab; openQuests(); dlg.scrollTop = 0; dlg.querySelector(`[data-quest=${tab}]`).focus(); return; }
     const id = e.target.closest('[data-claim]')?.dataset.claim; if (!id) return;
     if (!(id === 'daily' ? Core.claimQuest(S) : Core.claimFeat(S, id))) return;
     Sound.unlock(); Sound.play('win'); persist(); refresh(); openQuests();

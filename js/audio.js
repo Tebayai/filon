@@ -23,7 +23,9 @@ const Sound = (() => {
     hit: () => puff(900 + Math.random() * 500, .06, .16),
     crit: () => { puff(2500, .09, .2); tone(330, 160, .09, .05); },
     rock: () => puff(500, .14, .28),
-    ore: () => { puff(700, .1, .2); tone(660, 880, .1, .05, 'triangle'); tone(990, 1320, .14, .05, 'triangle', .06); },
+    // n : longueur de la chaîne, le son monte d'un demi-ton par minerai
+    ore: (n = 0) => { const k = 2 ** (Math.min(12, n) / 12); puff(700, .1, .2); tone(660 * k, 880 * k, .1, .05, 'triangle'); tone(990 * k, 1320 * k, .14, .05, 'triangle', .06); },
+    drop: () => tone(330, 165, .22, .05, 'triangle'),
     buy: () => tone(440, 740, .09, .05, 'triangle'),
     boom: () => { puff(260, .5, .7); tone(110, 35, .4, .16, 'sine'); },
     power: () => tone(300, 900, .22, .05, 'sawtooth'),
@@ -34,10 +36,10 @@ const Sound = (() => {
   };
   return {
     unlock, set: v => { on = v; },
-    play: n => {
+    play: (n, arg) => {
       if (!on || !ctx || ctx.state !== 'running') return;
       if (n === 'hit') { if (ctx.currentTime - last < .07) return; last = ctx.currentTime; }
-      fx[n]();
+      fx[n](arg);
     },
   };
 })();

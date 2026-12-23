@@ -38,6 +38,21 @@ const CONFIG = {
     { id: 'givre',  name: 'Givre',         at: 125, chance: 0.03,  hp: 2,   mult: 2, text: 'Un seul se brise et tout le groupe éclate. Plus il est grand, plus ça paie.' },
     { id: 'magma',  name: 'Magma vif',     at: 200, chance: 0.065, hp: 1.5, mult: 1, text: 'Une fortune à découvert, mais il refroidit. Fais vite !' },
   ],
+  // Chaîne de minerais : paliers [minerais d'affilée, multiplicateur]. slack : roches tolérées entre deux minerais.
+  // Seul le bloc visé compte, jamais ceux cassés par une explosion ou une méga pioche.
+  chain: { slack: 2, steps: [[3, 1.5], [6, 2], [10, 3]] },
+  // Fossiles : 4 morceaux par squelette, cachés entre deux profondeurs. extra : gemmes si le squelette est déjà complet.
+  fossils: {
+    chance: 0.0015, hp: 3, mult: 10, parts: 4, extra: 2,
+    list: [
+      { id: 'trilobite', name: 'Trilobite', from: 0,   to: 50,       where: 'Terre et Argile' },
+      { id: 'ammonite',  name: 'Ammonite',  from: 50,  to: 75,       where: 'Calcaire' },
+      { id: 'poisson',   name: 'Poisson',   from: 75,  to: 100,      where: 'Granit' },
+      { id: 'tortue',    name: 'Tortue',    from: 100, to: 125,      where: 'Mousse' },
+      { id: 'raptor',    name: 'Raptor',    from: 125, to: 175,      where: 'Glace et Améthyste' },
+      { id: 'mammouth',  name: 'Mammouth',  from: 175, to: Infinity, where: 'Basalte et au-delà' },
+    ],
+  },
   gasDamage: 30, turboSeconds: 6, comboMax: 12, heatSeconds: 12, heatMult: 30,
   oreChance: 0.2, oreHp: 1.5,
   chestChance: 0.012, chestMult: 25, chestPowerChance: 0.35,
@@ -101,6 +116,8 @@ const CONFIG = {
     { id: 'rebirth',  icon: 'gemme',    name: 'Phénix',       stat: 'runs',     text: 'Rebirths : {n}',                tiers: [[1, 2], [5, 4], [20, 8]] },
     { id: 'style',    icon: 'boutique', name: 'Élégance',     stat: 'looks',    text: 'Cosmétiques achetés : {n}',     tiers: [[1, 2], [6, 8]] },
     { id: 'jours',    icon: 'trophee',  name: 'Fidèle',       stat: 'days',     text: 'Quêtes du jour finies : {n}',   tiers: [[3, 3], [14, 8]] },
+    { id: 'chaine',   icon: 'chaine',   name: 'Sans fausse note', stat: 'bestChain', text: 'Chaîne de {n} minerais',   tiers: [[6, 1], [12, 3], [25, 8]] },
+    { id: 'musee',    icon: 'os',       name: 'Paléontologue', stat: 'skeletons', text: 'Squelettes complets : {n}', tiers: [[1, 5], [3, 10], [6, 25]] },
   ],
   // Rebirth : gemmes roses gagnées selon la profondeur, dépensées en bonus permanents.
   // Prix d'un bonus : cost x (niveau + 1). step : gain par niveau.
@@ -112,6 +129,17 @@ const CONFIG = {
     { id: 'rousse',  name: 'Rousse',    cost: 1, fur: '#B9562B', belly: '#F3C08B', helmet: '#4C8DF0', brim: '#2A5DB8' },
     { id: 'menthe',  name: 'Menthe',    cost: 3, fur: '#2A8C79', belly: '#A7E8D3', helmet: '#F27DB2', brim: '#C2447F' },
     { id: 'polaire', name: 'Polaire',   cost: 5, fur: '#C9D8EA', belly: '#FFFFFF', helmet: '#F2545B', brim: '#B93640' },
+    // Introuvables en boutique : bones = squelettes complets demandés
+    { id: 'os',      name: 'Vieil os',  bones: 2, fur: '#D8C7A0', belly: '#FFF9E8', helmet: '#7A4A2E', brim: '#4F2E1D' },
+    { id: 'obsi',    name: 'Obsidienne', bones: 4, fur: '#2B2836', belly: '#7A62C9', helmet: '#4FE0C0', brim: '#1F9C84' },
+    { id: 'legende', name: 'Légende',   bones: 6, fur: '#F0AE1C', belly: '#FFF3C4', helmet: '#8B3FC7', brim: '#5C2489' },
+  ],
+  // Méga pioches, en gemmes roses : w blocs de large, h de haut, tous frappés à pleine force. Bonus permanent.
+  megas: [
+    { id: 'm31', name: '3 x 1', w: 3, h: 1, cost: 50,  text: '3 blocs de large' },
+    { id: 'm41', name: '4 x 1', w: 4, h: 1, cost: 120, text: '4 blocs de large' },
+    { id: 'm22', name: '2 x 2', w: 2, h: 2, cost: 150, text: '4 blocs en carré' },
+    { id: 'm33', name: '3 x 3', w: 3, h: 3, cost: 400, text: '9 blocs d’un coup' },
   ],
   picks: [
     { id: 'base',  name: 'Acier', cost: 0, head: '#C9C6DA', handle: '#A9683B' },

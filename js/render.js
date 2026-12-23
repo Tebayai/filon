@@ -43,7 +43,8 @@ const View = (() => {
       for (const [a, b] of [[.13, .14], [.87, .14], [.13, .78], [.87, .78]]) { g.fillStyle = '#C9C6DA'; g.beginPath(); g.arc(px + S * a, py + S * b, S * .055, 0, 7); g.fill(); }
     }
     if (Core.lost(s, r)) g.globalAlpha = .3; // minerai manqué
-    if (x.t === 'coffre') chest(px + S / 2, py + S * .46, S);
+    if (x.t === 'fossile') bone(px + S / 2, py + S * .45, S);
+    else if (x.t === 'coffre') chest(px + S / 2, py + S * .46, S);
     else if (Core.byId(C.specials, x.t)) special(x.t, px + S / 2, py + S * .45, S, x);
     else if (x.t !== 'roche') ore(Core.byId(C.ores, x.t), px, py, s.seed, r, c);
     g.globalAlpha = 1;
@@ -104,6 +105,71 @@ const View = (() => {
     box(x - S * .28, y + S * .02, S * .56, S * .22, S * .03, '#D93E47');
     box(x - S * .08, y - S * .1, S * .16, S * .2, S * .03, '#FFC531');
   };
+  const bone = (x, y, z) => { // os pris dans la roche
+    g.save(); g.translate(x, y); g.scale(z, z); g.rotate(-.6);
+    for (const [e, f] of [[.045, '#2E2240'], [0, '#FFF6DC']]) {
+      box(-.24, -.065 - e, .48, .13 + e * 2, .02, f);
+      for (const a of [-.25, .25]) for (const b of [-.085, .085]) { g.beginPath(); g.arc(a, b, .1 + e, 0, 7); g.fill(); }
+    }
+    g.restore();
+  };
+  // Squelettes du musée, sur 200 x 140. Un morceau = une liste de formes :
+  // l : trait [épaisseur, points], o : ovale [x, y, rx, ry], p : polygone, h : trou [x, y, r].
+  const spiral = (a, b, w) => ['l', w, Array.from({ length: 15 }, (_, i) => { const t = a + (b - a) * i / 14, r = 54 * .885 ** t; return [102 + Math.cos(t) * r, 72 + Math.sin(t) * r * .95]; })];
+  const ribs = (x0, x1, step, y, h) => Array.from({ length: Math.floor((x1 - x0) / step) + 1 }, (_, i) => ['l', 5, [[x0 + i * step, y], [x0 + i * step - 5, y + h(i)]]]);
+  const SKELETONS = {
+    trilobite: [
+      [['p', [[52, 50], [58, 28], [78, 14], [100, 10], [122, 14], [142, 28], [148, 50], [126, 46], [100, 48], [74, 46]]], ['h', 80, 32, 5], ['h', 120, 32, 5]],
+      [['l', 9, [[56, 64], [100, 58], [144, 64]]], ['l', 9, [[59, 77], [100, 71], [141, 77]]]],
+      [['l', 9, [[63, 90], [100, 84], [137, 90]]], ['l', 9, [[69, 103], [100, 97], [131, 103]]]],
+      [['p', [[76, 112], [100, 107], [124, 112], [116, 126], [100, 133], [84, 126]]]],
+    ],
+    ammonite: [[spiral(0, 3.6, 17)], [spiral(4, 7.4, 13)], [spiral(7.9, 11.6, 9)], [spiral(12.2, 19, 6)]],
+    poisson: [
+      [['p', [[14, 72], [36, 48], [62, 40], [66, 70], [62, 100], [36, 94]]], ['h', 40, 64, 6]],
+      [['l', 7, [[74, 70], [112, 70]]], ...[80, 94, 108].flatMap((x, i) => [['l', 5, [[x, 66], [x + 8, 38 + i * 4]]], ['l', 5, [[x, 74], [x + 8, 102 - i * 4]]]])],
+      [['l', 7, [[122, 70], [156, 70]]], ...[124, 137, 150].flatMap((x, i) => [['l', 5, [[x, 66], [x + 7, 50 + i * 4]]], ['l', 5, [[x, 74], [x + 7, 90 - i * 4]]]])],
+      [['p', [[164, 70], [190, 40], [184, 70], [190, 100]]]],
+    ],
+    tortue: [
+      [['l', 9, [[54, 70], [44, 70]]], ['o', 28, 70, 17, 14], ['h', 22, 64, 4]],
+      [['o', 106, 70, 48, 38], ['h', 106, 70, 13], ['h', 78, 58, 7], ['h', 78, 82, 7], ['h', 134, 58, 7], ['h', 134, 82, 7], ['h', 106, 43, 6], ['h', 106, 97, 6]],
+      [['l', 11, [[72, 36], [56, 18], [40, 18]]], ['l', 11, [[72, 104], [56, 122], [40, 122]]]],
+      [['l', 11, [[142, 36], [158, 20], [172, 24]]], ['l', 11, [[142, 104], [158, 120], [172, 116]]], ['l', 6, [[161, 70], [186, 74]]]],
+    ],
+    raptor: [
+      [['p', [[8, 30], [30, 16], [50, 18], [54, 32], [38, 38], [12, 38]]], ['h', 38, 25, 4], ['l', 5, [[16, 45], [40, 43]]], ['l', 7, [[56, 34], [66, 46], [76, 54]]]],
+      [['l', 7, [[84, 57], [112, 60]]], ...ribs(86, 107, 7, 64, i => 24 - i * 3), ['l', 5, [[80, 66], [66, 80], [54, 74]]]],
+      [['o', 122, 64, 10, 8], ['l', 8, [[122, 74], [108, 94], [126, 112], [118, 130], [104, 130]]], ['l', 6, [[128, 74], [140, 94], [150, 112], [144, 130], [132, 130]]]],
+      [['l', 7, [[138, 60], [156, 52]]], ['l', 5, [[163, 49], [178, 43]]], ['l', 4, [[184, 40], [194, 35]]]],
+    ],
+    mammouth: [
+      [['p', [[32, 40], [42, 18], [62, 14], [74, 32], [68, 58], [46, 62]]], ['h', 56, 36, 5], ['l', 7, [[42, 64], [28, 90], [10, 92], [6, 74]]]],
+      [['l', 8, [[80, 32], [104, 24], [134, 32], [152, 44]]], ...ribs(92, 140, 12, 34, i => [44, 50, 48, 42, 32][i])],
+      [['l', 10, [[82, 56], [78, 90], [80, 126]]], ['l', 10, [[98, 96], [98, 126]]]],
+      [['l', 10, [[156, 56], [150, 90], [156, 126]]], ['l', 10, [[138, 88], [136, 126]]], ['l', 5, [[164, 50], [180, 62], [182, 82]]]],
+    ],
+  };
+  // have[i] : morceau trouvé ; les autres restent en creux.
+  const skeleton = (el, id, have) => {
+    el.width = 400; el.height = 280; g = el.getContext('2d'); g.scale(2, 2); g.lineCap = g.lineJoin = 'round';
+    SKELETONS[id].forEach((part, i) => {
+      for (const [e, f] of have[i] ? [[5, '#2E2240'], [0, '#FFF6DC']] : [[0, 'rgb(46,34,64)']]) {
+        g.globalAlpha = have[i] ? 1 : .2; g.fillStyle = g.strokeStyle = f;
+        for (const [k, ...a] of part) {
+          if (k === 'h') { if (!e && have[i]) { g.fillStyle = '#2E2240'; g.beginPath(); g.arc(a[0], a[1], a[2], 0, 7); g.fill(); g.fillStyle = f; } continue; }
+          g.beginPath();
+          if (k === 'o') { g.ellipse(...a, 0, 0, 7); g.fill(); g.lineWidth = e; if (e) g.stroke(); continue; }
+          const pts = k === 'l' ? a[1] : a[0];
+          pts.forEach(([x, y], j) => j ? g.lineTo(x, y) : g.moveTo(x, y));
+          if (k === 'p') { g.closePath(); g.fill(); }
+          g.lineWidth = (k === 'l' ? a[0] : 0) + e; if (g.lineWidth && (k === 'l' || e)) g.stroke();
+        }
+      }
+    });
+    g = main;
+  };
+  const fossilIcon = el => { el.width = el.height = 192; g = el.getContext('2d'); bone(96, 96, 190); g = main; };
   const cracks = (px, py, k, seed, r, c) => {
     const n = 2 + Math.floor(k * 5), cx = px + S / 2, cy = py + S * .45;
     g.strokeStyle = 'rgba(46,34,64,.75)'; g.lineWidth = Math.max(1.5, S * .035); g.lineCap = 'round'; g.beginPath();
@@ -134,7 +200,7 @@ const View = (() => {
     g.strokeStyle = k.head; g.lineWidth = 6; g.beginPath(); g.moveTo(-20, -35); g.quadraticCurveTo(2, -55, 28, -33); g.stroke();
   };
   // Taupe dessinée pieds en (0, 0), sur 100 unités de haut.
-  const figure = ({ skin: k, pick }, angle) => {
+  const figure = ({ skin: k, pick, mega }, angle) => {
     oval(0, -3, 30, 5, 'rgba(46,34,64,.3)');
     oval(-13, -6, 11, 6, '#F0A1B4'); oval(13, -6, 11, 6, '#F0A1B4');
     box(-29, -68, 58, 64, 28, k.fur); oval(5, -25, 19, 19, k.belly);
@@ -142,13 +208,23 @@ const View = (() => {
     oval(9, -52, 6, 7, '#fff'); oval(11, -51, 3, 4, '#2E2240');
     g.fillStyle = k.helmet; g.beginPath(); g.arc(1, -60, 28, Math.PI, 0); g.fill(); // casque
     box(-31, -63, 68, 7, 3.5, k.brim); oval(17, -74, 8, 8, '#fff');
-    g.translate(12, -26); g.rotate(angle); drawPick(pick); oval(1, 2, 9, 8, '#F0A1B4'); // bras et pioche
+    g.translate(12, -26); g.rotate(angle); g.save(); if (mega) g.scale(1.2 + mega.w * mega.h * .05, 1.2 + mega.w * mega.h * .05); drawPick(pick); g.restore(); oval(1, 2, 9, 8, '#F0A1B4'); // bras et pioche
   };
   const drawMole = (s, busy, up) => {
     const u = S / 100, a = busy ? Math.sin(swing) : -.3;
     g.save(); g.translate(ox + mole.x * S, (mole.y + 1) * S - camY); g.scale(u * mole.dir, u);
-    figure(Core.look(s), up ? a * .45 - .3 : a * .9 + .25);
+    figure({ ...Core.look(s), mega: Core.byId(C.megas, s.mega) }, up ? a * .45 - .3 : a * .9 + .25);
     g.restore();
+  };
+  // Chaîne de minerais au-dessus de la taupe : multiplicateur, puis un point par roche encore permise
+  const drawChain = s => {
+    if (!s.chain) return;
+    const m = Core.chainMult(s.chain), goal = C.chain.steps[0][0], label = m > 1 ? `x${String(m).replace('.', ',')}` : `${s.chain} / ${goal}`;
+    const h = m > 1 ? 32 : 26; g.font = `900 ${h * .62}px Rubik, sans-serif`;
+    const w = g.measureText(label).width + 20 + C.chain.slack * 13, x = Math.max(6, Math.min(W - w - 6, ox + mole.x * S - w / 2)), y = mole.y * S - camY - h - S * .1;
+    box(x - 2, y - 2, w + 4, h + 4, h / 2 + 2, '#2E2240'); box(x, y, w, h, h / 2, m >= 3 ? '#F2545B' : m > 1 ? '#8B3FC7' : '#5B4680');
+    g.fillStyle = '#fff'; g.textAlign = 'left'; g.fillText(label, x + 10, y + h * .72);
+    for (let i = 0; i < C.chain.slack; i++) { g.fillStyle = i < C.chain.slack - s.slip ? '#FFC531' : 'rgba(46,34,64,.6)'; g.beginPath(); g.arc(x + w - 13 - (C.chain.slack - 1 - i) * 13, y + h / 2, 4.5, 0, 7); g.fill(); }
   };
   // Aperçus de la boutique : la taupe entière, ou la pioche seule
   const preview = (el, look, onlyPick) => {
@@ -216,10 +292,11 @@ const View = (() => {
       for (let r = Math.max(4, r0); r <= r1; r++) if ((r + 1) % 5 === 0 && ox > 50) g.fillText(`${r + 1} m`, ox - 48, (r + 1) * S - camY - 6);
     }
     if (target || focus) {
-      const t = target || focus;
-      g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.roundRect(ox + t.c * S + 2, t.r * S - camY + 2, S - 4, S - 4, S * .1); g.stroke();
+      const t = target || focus, zone = Core.area(s, t.r, t.c), [r, c] = zone[0], [r2, c2] = zone[zone.length - 1]; // toute la zone d'une méga pioche
+      g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.roundRect(ox + c * S + 2, r * S - camY + 2, (c2 - c + 1) * S - 4, (r2 - r + 1) * S - 4, S * .1); g.stroke();
     }
     drawMole(s, busy, !!target && Core.overhead(s, target.r));
+    drawChain(s);
     bits = bits.filter(b => (b.t -= dt) > 0);
     for (const b of bits) { b.x += b.vx * dt; b.y += b.vy * dt; b.vy += 26 * dt; const z = b.z * S * Math.min(1, b.t * 4); g.fillStyle = b.f; g.fillRect(ox + b.x * S - z / 2, b.y * S - camY - z / 2, z, z); }
     texts = texts.filter(t => (t.t -= dt) > 0);
@@ -245,5 +322,5 @@ const View = (() => {
     for (let i = 0; i < n && bits.length < 240; i++) bits.push({ x: c + .2 + Math.random() * .6, y: r + .2 + Math.random() * .6, vx: (Math.random() - .5) * 7 * p, vy: -Math.random() * 7 * p, z: .06 + Math.random() * .1, t: .35 + Math.random() * .35, f });
   };
   const text = (r, c, s, f = '#fff', z = 17, t = .7) => { if (texts.length > 40) texts.shift(); texts.push({ x: c + .5, y: r + .4, s, f, z, t, max: t }); };
-  return { draw, portrait, preview, flash: () => { flash = 1; }, cellAt, burst, text, shake: v => { shake = Math.max(shake, v); }, reset: () => { camY = null; mole.x = 2.5; mole.y = -1; mole.col = 2; bits = []; texts = []; }, col: () => mole.col, mole: () => ({ ...mole }), home: s => { const f = footing(s, null); mole.col = f.c; mole.x = f.c + .5; mole.y = f.r; mole.vy = 0; }, point: (r, c) => ({ x: ox + (c + .5) * S, y: (r + .5) * S - camY }) };
+  return { draw, mix, skeleton, fossilIcon, portrait, preview, flash: () => { flash = 1; }, cellAt, burst, text, shake: v => { shake = Math.max(shake, v); }, reset: () => { camY = null; mole.x = 2.5; mole.y = -1; mole.col = 2; bits = []; texts = []; }, col: () => mole.col, mole: () => ({ ...mole }), home: s => { const f = footing(s, null); mole.col = f.c; mole.x = f.c + .5; mole.y = f.r; mole.vy = 0; }, point: (r, c) => ({ x: ox + (c + .5) * S, y: (r + .5) * S - camY }) };
 })();
