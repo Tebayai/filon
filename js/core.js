@@ -12,6 +12,7 @@ const Core = (() => {
     seed: (Math.random() * 2 ** 31) | 0,
     top: 0, front: -1, rows: [],   // rows[0] est la ligne « top »
     best: 0, goal: 0, gems: 0, perks: Object.fromEntries(C.perks.map(p => [p.id, 0])), runs: 0, bonusIn: C.events.first, seen: {},
+    stats: { dug: 0, ores: 0, chests: 0, specials: 0, caught: 0, gens: 0, days: 0 }, feats: Object.fromEntries(C.feats.map(f => [f.id, 0])), quest: null,
     blue: 0, own: { skins: { base: true }, picks: { base: true } }, wear: { skins: 'base', picks: 'base' }, time: 0, lastSeen: Date.now(), sound: true,
   });
 
@@ -127,7 +128,7 @@ const Core = (() => {
   const buyUpgrade = (s, id, want) => { const q = upgradeQuote(s, id, want); if (!pay(s, q)) return 0; s.up[id] += q.n; return q.n; };
   const buyGen = (s, id, want) => {
     if (!genVisible(s, byId(C.generators, id))) return 0;
-    const q = genQuote(s, id, want); if (!pay(s, q)) return 0; s.gen[id] += q.n; return q.n;
+    const q = genQuote(s, id, want); if (!pay(s, q)) return 0; s.gen[id] += q.n; s.stats.gens += q.n; return q.n;
   };
   const genVisible = (s, g) => s.gen[g.id] > 0 || depth(s) >= g.from;
 
@@ -172,12 +173,14 @@ const Core = (() => {
   const breakCell = (s, r, c, ev, combo = 0) => {
     const x = cell(s, r, c), t = x.t, level = s.front - 1, sp = byId(C.specials, t);
     x.hp = 0; s.blocks++;
+    if (t === 'coffre') s.stats.chests++; else if (sp) s.stats.specials++; else if (t !== 'roche') s.stats.ores++;
     const ore = byId(C.ores, t);
     const mult = t === 'coffre' ? C.chestMult : ore ? ore.mult : t === 'magma' ? heat(x) : sp ? Math.min(C.comboMax, sp.mult + combo) : 1;
     const amount = earn(s, rockValue(r) * mult * gain(s) * (isGate(r) ? 3 : 1));
     ev.push({ type: 'break', r, c, t, amount });
     if (t === 'coffre' && Math.random() < C.chestPowerChance) givePower(s, ev);
     if (r > s.front) {
+      s.stats.dug += r - s.front;
       s.front = r;
       s.best = Math.max(s.best, depth(s));
       if (isGate(r)) {
@@ -229,6 +232,7 @@ const Core = (() => {
   // --- Bonus attrapés à l'écran ---
   const catchEvent = (s, id) => {
     const e = byId(C.events.list, id), ev = [];
+    s.stats.caught++;
     if (e.duration) { s.active[id] = e.duration; return { text: e.text, ev }; }
     const { blocks, seconds } = C.events.gift;
     const amount = earn(s, rockValue(depth(s)) * blocks * tradeAt(s.up.negoce) * gainPerk(s) + basePassive(s) * seconds);
@@ -293,7 +297,7 @@ const Core = (() => {
     const n = gemsFor(depth(s));
     if (!n) return null;
     const f = newState();
-    Object.assign(f, { gems: s.gems + n, perks: { ...s.perks }, blue: s.blue, bonusIn: s.bonusIn, own: s.own, wear: s.wear, runs: s.runs + 1, best: s.best, seen: s.seen, goal: s.goal, sound: s.sound, time: s.time,
+    Object.assign(f, { gems: s.gems + n, perks: { ...s.perks }, blue: s.blue, bonusIn: s.bonusIn, own: s.own, wear: s.wear, runs: s.runs + 1, best: s.best, seen: s.seen, stats: s.stats, feats: s.feats, quest: s.quest, goal: s.goal, sound: s.sound, time: s.time,
       blocks: s.blocks, crits: s.crits, powersUsed: s.powersUsed, earned: s.earned });
     f.up.pioche = perk(f, 'depart');
     ensureRows(f);
@@ -334,6 +338,36 @@ const Core = (() => {
     return { text: g.text, reward: earn(s, rockValue(depth(s)) * 12 * tradeAt(s.up.negoce) * gainPerk(s) + basePassive(s) * 10) };
   };
 
+  // --- Quête du jour et succès ---
+  const stat = (s, id) => id === 'powers' ? s.powersUsed
+    : id === 'found' ? C.specials.filter(x => s.seen[x.id]).length
+    : id === 'looks' ? ['skins', 'picks'].reduce((a, k) => a + C[k].filter(x => x.cost && s.own[k][x.id]).length, 0)
+    : s.stats[id] ?? s[id];
+  const questInfo = s => {
+    const q = byId(C.daily.list, s.quest.id), have = Math.max(0, Math.min(q.need, stat(s, q.id) - s.quest.base));
+    return { ...q, have, done: have >= q.need, claimed: s.quest.claimed };
+  };
+  const claimQuest = s => {
+    const q = questInfo(s);
+    if (!q.done || q.claimed) return 0;
+    s.quest.claimed = true; s.stats.days++; s.gems += C.daily.gems;
+    return C.daily.gems;
+  };
+  // today : date locale « AAAA-MM-JJ ». Renvoie les gemmes d'une quête finie la veille mais pas encore récupérée.
+  const daily = (s, today) => {
+    if (s.quest?.day === today) return 0;
+    const late = s.quest ? claimQuest(s) : 0, pool = C.daily.list.filter(q => q.from <= s.best && q.id !== s.quest?.id);
+    const n = [...today].reduce((h, c) => Math.imul(h, 31) + c.charCodeAt(0) | 0, 7), q = pool[Math.floor(rnd(n, 1, 1, 1) * pool.length)];
+    s.quest = { day: today, id: q.id, base: stat(s, q.id), claimed: false };
+    return late;
+  };
+  const feat = (s, id) => {
+    const f = byId(C.feats, id), i = s.feats[id], last = i >= f.tiers.length, [need, gems] = f.tiers[last ? i - 1 : i];
+    return { ...f, tier: i, need, gems, have: Math.min(need, stat(s, f.stat)), over: last, done: !last && stat(s, f.stat) >= need };
+  };
+  const claimFeat = (s, id) => { const f = feat(s, id); if (!f.done) return 0; s.feats[id]++; s.gems += f.gems; return f.gems; };
+  const rewards = s => C.feats.filter(f => feat(s, f.id).done).length + (s.quest && questInfo(s).done && !s.quest.claimed ? 1 : 0);
+
   // --- Sauvegarde : tout est revalidé, un code abîmé ou trafiqué ne casse pas le jeu ---
   const save = s => JSON.stringify({ ...s, lastSeen: Date.now() });
   const load = text => {
@@ -348,6 +382,10 @@ const Core = (() => {
     if (Number.isInteger(d.front)) s.front = Math.max(-1, Math.min(d.front, 5000));
     // Avant la boutique, le rebirth donnait des « éclats » : ils deviennent des gemmes à dépenser.
     s.gems = Math.floor(num(d.gems ?? d.shards, 0, 1e9));
+    for (const k in s.stats) s.stats[k] = Math.floor(num(d.stats?.[k], 0, 1e9));
+    if (!d.stats) s.stats.gens = C.generators.reduce((a, g) => a + Math.floor(num(d.gen?.[g.id], 0, 4000)), 0); // partie d'avant les succès
+    for (const f of C.feats) s.feats[f.id] = Math.floor(num(d.feats?.[f.id], 0, f.tiers.length));
+    if (/^\d{4}-\d\d-\d\d$/.test(d.quest?.day) && byId(C.daily.list, d.quest.id)) s.quest = { day: d.quest.day, id: d.quest.id, base: num(d.quest.base, 0, 1e9), claimed: d.quest.claimed === true };
     s.blue = Math.floor(num(d.blue, 0, 1e9)); s.bonusIn = num(d.bonusIn, C.events.first, C.events.every[1]);
     for (const kind of ['skins', 'picks']) for (const x of C[kind]) {
       if (d.own?.[kind]?.[x.id] === true) s.own[kind][x.id] = true;
@@ -379,6 +417,6 @@ const Core = (() => {
   const create = () => { const s = newState(); ensureRows(s); return s; };
   return { C, byId, create, load, save, layer, layerIndex, isGate, rockValue, maxHp, cell, isEmpty, lost, overhead, exposed, damage, damageAt, hitRate, rateAt,
     crit, critAt, tradeAt, gain, mileMult, genRate, passive, basePassive, depth, upgradeQuote, genQuote, buyUpgrade, buyGen, genVisible, hit,
-    powerCost, canPower, usePower, catchEvent, tick, offline, gemsFor, perkCost, buyPerk, nextGem, buyBlue, wear, look, rebirth, goal, checkGoal, heat, unseen, discover, rnd };
+    powerCost, canPower, usePower, catchEvent, tick, offline, gemsFor, perkCost, buyPerk, nextGem, buyBlue, wear, look, rebirth, goal, checkGoal, daily, questInfo, claimQuest, feat, claimFeat, rewards, heat, unseen, discover, rnd };
 })();
 if (typeof module !== 'undefined') module.exports = Core;

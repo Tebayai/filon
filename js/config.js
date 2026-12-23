@@ -75,6 +75,33 @@ const CONFIG = {
       { id: 'cadeau', name: 'Cadeau', duration: 0 },
     ],
   },
+  // Quête du jour : une par date, tirée dans cette liste. from : record minimal pour qu'elle puisse sortir.
+  daily: {
+    gems: 5,
+    list: [
+      { id: 'blocks',   need: 150, from: 0,  text: 'Casse 150 blocs' },
+      { id: 'dug',      need: 60,  from: 0,  text: 'Creuse 60 m au total' },
+      { id: 'ores',     need: 50,  from: 0,  text: 'Récolte 50 minerais' },
+      { id: 'powers',   need: 5,   from: 0,  text: 'Utilise 5 pouvoirs' },
+      { id: 'crits',    need: 60,  from: 25, text: 'Réussis 60 coups critiques' },
+      { id: 'caught',   need: 2,   from: 25, text: 'Attrape 2 bonus à l’écran' },
+      { id: 'specials', need: 8,   from: 75, text: 'Casse 8 surprises de couche' },
+    ],
+  },
+  // Succès par paliers : [objectif, gemmes roses]. stat : compteur suivi depuis le début, jamais remis à zéro.
+  feats: [
+    { id: 'fond',     icon: 'foreuse',  name: 'Spéléologue',  stat: 'best',     text: 'Descends à {n} m',              tiers: [[25, 1], [50, 2], [100, 4], [150, 6], [200, 8]] },
+    { id: 'blocs',    icon: 'pioche',   name: 'Casseur',      stat: 'blocks',   text: 'Casse {n} blocs',               tiers: [[100, 1], [1000, 3], [10000, 8]] },
+    { id: 'usine',    icon: 'wagonnet', name: 'Industriel',   stat: 'gens',     text: 'Installe {n} générateurs',      tiers: [[50, 2], [250, 5]] },
+    { id: 'pouvoirs', icon: 'dynamite', name: 'Artificier',   stat: 'powers',   text: 'Utilise {n} pouvoirs',          tiers: [[10, 1], [100, 4]] },
+    { id: 'crit',     icon: 'chance',   name: 'Coup de maître', stat: 'crits',  text: 'Réussis {n} coups critiques',   tiers: [[100, 1], [1000, 3]] },
+    { id: 'coffres',  icon: 'coffre',   name: 'Pilleur',      stat: 'chests',   text: 'Ouvre {n} coffres',             tiers: [[10, 2], [50, 5]] },
+    { id: 'bonus',    icon: 'ev-piece', name: 'Bons réflexes', stat: 'caught',  text: 'Attrape {n} bonus à l’écran',   tiers: [[3, 2], [25, 5]] },
+    { id: 'carnet',   icon: 'geode',    name: 'Explorateur',  stat: 'found',    text: 'Découvre {n} surprises',        tiers: [[2, 1], [5, 5]] },
+    { id: 'rebirth',  icon: 'gemme',    name: 'Phénix',       stat: 'runs',     text: 'Rebirths : {n}',                tiers: [[1, 2], [5, 4], [20, 8]] },
+    { id: 'style',    icon: 'boutique', name: 'Élégance',     stat: 'looks',    text: 'Cosmétiques achetés : {n}',     tiers: [[1, 2], [6, 8]] },
+    { id: 'jours',    icon: 'trophee',  name: 'Fidèle',       stat: 'days',     text: 'Quêtes du jour finies : {n}',   tiers: [[3, 3], [14, 8]] },
+  ],
   // Rebirth : gemmes roses gagnées selon la profondeur, dépensées en bonus permanents.
   // Prix d'un bonus : cost x (niveau + 1). step : gain par niveau.
   rebirth: { depth: 75, from: 50, gems: 3, power: 1.6 },

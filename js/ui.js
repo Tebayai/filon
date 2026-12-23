@@ -82,6 +82,7 @@
     set($('presBtn').querySelector('.fx'), sh ? `Rebirth : +${fmt(sh)} gemmes` : `Rebirth à ${C.rebirth.depth} m`);
     $('shopBtn').classList.toggle('dot', C.perks.some(p => { const k = Core.perkCost(S, p.id); return k !== null && k <= S.gems; }));
 
+    $('questBtn').classList.toggle('dot', Core.rewards(S) > 0);
     for (const { p, el, cd, stock, cost } of powEls) {
       const a = S.active[p.id] || 0, k = S.cool[p.id] || 0, ok = Core.canPower(S, p.id);
       el.classList.toggle('ok', ok && !a); el.classList.toggle('on', a > 0); el.setAttribute('aria-disabled', !ok);
@@ -241,7 +242,7 @@
     release(); dlg.className = ''; dlg.innerHTML = html; if (!dlg.open) dlg.showModal();
     dlg.onclick = e => { if (e.target === dlg) return dlg.close(); const a = e.target.closest('[data-a]')?.dataset.a; if (a === 'close') dlg.close(); else if (a) on[a]?.(); };
   };
-  const swap = s => { S = s; Events.clear(); View.reset(); View.home(S); keyAim = null; target = null; Sound.set(S.sound); persist(); refresh(); };
+  const swap = s => { S = s; Core.daily(S, today()); Events.clear(); View.reset(); View.home(S); keyAim = null; target = null; Sound.set(S.sound); persist(); refresh(); };
   const menu = () => open(`<h2>Filon</h2>
     <dl><dt>Record</dt><dd>${S.best} m</dd><dt>Blocs cassés</dt><dd>${fmt(S.blocks)}</dd><dt>Argent gagné</dt><dd>${fmt(S.earned)}</dd><dt>Rebirths</dt><dd>${S.runs}</dd><dt>Gemmes roses</dt><dd>${fmt(S.gems)}</dd><dt>Diamants bleus</dt><dd>${fmt(S.blue)}</dd><dt>Temps de jeu</dt><dd>${span(S.time)}</dd></dl>
     <p>${storageOk ? 'La partie s’enregistre toute seule dans ce navigateur.' : 'Ce navigateur bloque l’enregistrement. Copie ton code avant de fermer.'}</p>
@@ -321,6 +322,37 @@
   };
   $('shopBtn').addEventListener('click', openShop); $('presBtn').addEventListener('click', openShop);
 
+  // --- Quête du jour et succès ---
+  const today = () => { const d = new Date(), z = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`; };
+  const untilMidnight = () => { const d = new Date(); return (new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1) - d) / 1000; };
+  const openQuests = () => {
+    const q = Core.questInfo(S), scroll = dlg.classList.contains('shop') ? dlg.scrollTop : 0, can = q.done && !q.claimed;
+    // À récupérer d'abord, terminés à la fin
+    const list = C.feats.map(f => Core.feat(S, f.id)).sort((a, b) => (b.done - a.done) || (a.over - b.over));
+    open(`<div class="shophead"><h2>Quêtes</h2><span class="purse num">${icon('gemme')}${fmt(S.gems)}</span><button class="x" data-a="close" aria-label="Fermer">×</button></div>
+      <div class="quest${can ? ' ok' : ''}"><div><strong>Quête du jour</strong><p>${q.text}</p><span class="bar"><i style="transform:scaleX(${q.have / q.need})"></i></span></div>
+        <button class="buy num" data-claim="daily" aria-disabled="${!can}">${q.claimed ? 'Fait' : icon('gemme') + '+' + C.daily.gems}</button>
+        <small>${q.claimed ? 'Bravo !' : `${q.have} / ${q.need}.`} Nouvelle quête dans ${span(untilMidnight())}.</small></div>
+      <h3>Succès</h3><div class="perks">${list.map(f => `<button class="item perk${f.done ? ' ok' : ''}${f.over ? ' over' : ''}" data-claim="${f.id}" aria-disabled="${!f.done}">${icon(f.icon)}<span><strong><span>${f.name}</span><span class="lv num">${f.tier} / ${f.tiers.length}</span></strong><span class="fx">${f.text.replace('{n}', f.need.toLocaleString('fr-FR'))}</span><span class="bar"><i style="transform:scaleX(${f.have / f.need})"></i></span></span><span class="buy num">${f.over ? 'Fini' : icon('gemme') + '+' + f.gems}</span></button>`).join('')}</div>`);
+    dlg.classList.add('shop'); dlg.scrollTop = scroll;
+  };
+  dlg.addEventListener('click', e => {
+    const id = e.target.closest('[data-claim]')?.dataset.claim; if (!id) return;
+    if (!(id === 'daily' ? Core.claimQuest(S) : Core.claimFeat(S, id))) return;
+    Sound.unlock(); Sound.play('win'); persist(); refresh(); openQuests();
+    dlg.querySelector(`[data-claim=${id}]`)?.focus();
+  });
+  $('questBtn').addEventListener('click', openQuests);
+  // Annonce un succès ou une quête au moment où l'objectif est atteint, une seule fois.
+  let told = null;
+  const announce = () => {
+    const late = Core.daily(S, today()); if (late) toast('Quête d’hier récupérée', `+${late} gemmes roses`);
+    const q = Core.questInfo(S), ready = C.feats.map(f => Core.feat(S, f.id)).filter(f => f.done).map(f => [`${f.id}${f.tier}`, `Succès : ${f.name}`, f.gems]);
+    if (q.done && !q.claimed) ready.push([`q${S.quest.day}`, 'Quête du jour terminée', C.daily.gems]);
+    for (const [key, title, gems] of ready) if (told && !told.has(key)) { toast(title, `+${gems} gemme${gems > 1 ? 's' : ''} à récupérer`); Sound.play('win'); }
+    told = new Set([...(told || []), ...ready.map(x => x[0])]);
+  };
+
   const welcome = away => {
     if (away.away < C.offlineMinSeconds || away.amount < 1) return;
     open(`<h2>Bon retour !</h2><p>Tes générateurs ont travaillé pendant ${span(Math.min(away.away, C.offlineHours * 3600))}.</p><div class="hero">${icon('coin')}+${fmt(away.amount)}</div><div class="row"><button class="btn main" data-a="close">Continuer à creuser</button></div>`);
@@ -335,6 +367,7 @@
     if ((ui += dt) > .1) {
       ui = 0;
       const done = Core.checkGoal(S); if (done) { toast('Objectif atteint', `+${fmt(done.reward)}`); Sound.play('win'); }
+      announce();
       const found = Core.discover(S); if (found) reveal(found);
       refresh();
     }
@@ -355,7 +388,8 @@
       try { const t = read(); if (t) s = Core.load(t); } catch { /* sauvegarde absente ou illisible */ }
     }
     S = s || Core.create();
-    const away = Core.offline(S, Date.now());
+    const away = Core.offline(S, Date.now()), late = Core.daily(S, today());
+    if (late) toast('Quête d’hier récupérée', `+${late} gemmes roses`);
     View.home(S); Sound.set(S.sound); setQty(1); persist(); welcome(away);
     last = performance.now(); requestAnimationFrame(frame);
     if (location.hash === '#test') window.__filon = { get S() { return S; }, Events, View, Core, swap }; // pour les tests automatiques
