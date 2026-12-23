@@ -47,7 +47,10 @@
   };
   const refresh = () => {
     set($('money'), fmt(S.money)); set($('persec'), `+${fmt(Core.passive(S))} / s`);
-    document.querySelector('.cash').classList.toggle('boost', S.active.ruee > 0);
+    document.querySelector('.cash').classList.toggle('boost', S.active.ruee > 0 || S.active.piece > 0);
+    const on = C.events.list.filter(e => S.active[e.id] > 0), key = on.map(e => e.id).join();
+    if ($('boosts').dataset.key !== key) { $('boosts').dataset.key = key; $('boosts').innerHTML = on.map(e => `<span>${icon('ev-' + e.id)}<b></b></span>`).join(''); }
+    on.forEach((e, i) => set($('boosts').children[i].lastChild, `${e.id === 'piece' ? 'Gains' : 'Cadence'} x${e.mult} : ${Math.ceil(S.active[e.id])} s`));
     set($('depth'), `${Core.depth(S)} m`); set($('layer'), Core.layer(S.front + 1).name);
     const o = Core.goal(S), have = Math.min(o.have(S), o.need);
     set($('goalText'), o.text); set($('goalNum'), `${have} / ${o.need}`);
@@ -104,7 +107,7 @@
     el.innerHTML = '<canvas></canvas><div><small>Découverte !</small><b></b><span></span></div>';
     el.querySelector('b').textContent = sp.name; el.querySelector('span').textContent = sp.text;
     View.portrait(el.querySelector('canvas'), sp.id);
-    $('toasts').prepend(el); setTimeout(() => el.remove(), 6000);
+    $('boosts').after(el); setTimeout(() => el.remove(), 6000);
     View.flash(); View.shake(14); Sound.play('discover'); persist();
   };
 
@@ -131,6 +134,12 @@
       } else if (e.type === 'power') toast(`${Core.byId(C.powers, e.id).name} offerte`);
     }
   };
+
+  Events.onCatch(e => {
+    Sound.unlock();
+    const got = Core.catchEvent(S, e.id);
+    toast(`${e.name} !`, got.text || `+${fmt(got.amount)}`, true); show(got.ev); Sound.play('win'); View.shake(6); refresh();
+  });
 
   // --- Viser et creuser ---
   const solidUnder = ({ r, c }) => { // doigt au-dessus du vide : on vise le bloc atteignable juste dessous
@@ -232,7 +241,7 @@
     release(); dlg.className = ''; dlg.innerHTML = html; if (!dlg.open) dlg.showModal();
     dlg.onclick = e => { if (e.target === dlg) return dlg.close(); const a = e.target.closest('[data-a]')?.dataset.a; if (a === 'close') dlg.close(); else if (a) on[a]?.(); };
   };
-  const swap = s => { S = s; View.reset(); View.home(S); keyAim = null; target = null; Sound.set(S.sound); persist(); refresh(); };
+  const swap = s => { S = s; Events.clear(); View.reset(); View.home(S); keyAim = null; target = null; Sound.set(S.sound); persist(); refresh(); };
   const menu = () => open(`<h2>Filon</h2>
     <dl><dt>Record</dt><dd>${S.best} m</dd><dt>Blocs cassés</dt><dd>${fmt(S.blocks)}</dd><dt>Argent gagné</dt><dd>${fmt(S.earned)}</dd><dt>Rebirths</dt><dd>${S.runs}</dd><dt>Gemmes roses</dt><dd>${fmt(S.gems)}</dd><dt>Diamants bleus</dt><dd>${fmt(S.blue)}</dd><dt>Temps de jeu</dt><dd>${span(S.time)}</dd></dl>
     <p>${storageOk ? 'La partie s’enregistre toute seule dans ce navigateur.' : 'Ce navigateur bloque l’enregistrement. Copie ton code avant de fermer.'}</p>
@@ -322,6 +331,7 @@
   const frame = now => {
     const dt = Math.min(1, Math.max(0, (now - last) / 1000)); last = now;
     Core.tick(S, dt); if (!dlg.open) dig(Math.min(dt, .1));
+    Events.step(Math.min(dt, .05), !dlg.open && S.blocks >= 8); // pas pendant les tout premiers blocs
     if ((ui += dt) > .1) {
       ui = 0;
       const done = Core.checkGoal(S); if (done) { toast('Objectif atteint', `+${fmt(done.reward)}`); Sound.play('win'); }
@@ -348,7 +358,7 @@
     const away = Core.offline(S, Date.now());
     View.home(S); Sound.set(S.sound); setQty(1); persist(); welcome(away);
     last = performance.now(); requestAnimationFrame(frame);
-    if (location.hash === '#test') window.__filon = { get S() { return S; }, View, Core, swap }; // pour les tests automatiques
+    if (location.hash === '#test') window.__filon = { get S() { return S; }, Events, View, Core, swap }; // pour les tests automatiques
   };
   const hot = window.claude?.hot; // rechargement à chaud quand le jeu est hébergé sur claude.ai
   hot?.snapshot?.(() => ({ save: Core.save(S) }));

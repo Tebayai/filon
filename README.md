@@ -16,6 +16,7 @@ Au clavier : flèches pour viser, espace pour creuser, `1` `2` `3` pour les pouv
 | `js/core.js` | Règles du jeu et sauvegarde, sans affichage |
 | `js/render.js` | Dessin de la mine (canvas) |
 | `js/ui.js` | Panneaux, commandes et boucle principale |
+| `js/events.js` | Bonus qui rebondissent à l'écran |
 | `js/audio.js` | Sons synthétisés |
 | `css/style.css` | Styles |
 

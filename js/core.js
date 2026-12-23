@@ -99,13 +99,14 @@ const Core = (() => {
   const critAt = n => 0.04 + n * 0.02;
   const tradeAt = n => 1.1 ** n;
   const damage = s => damageAt(s, s.up.pioche);
-  const hitRate = s => rateAt(s.up.cadence, s) * (s.active.frenesie > 0 ? 3 : 1);
+  const boost = (s, id) => s.active[id] > 0 ? byId(C.events.list, id).mult : 1;
+  const hitRate = s => rateAt(s.up.cadence, s) * (s.active.frenesie > 0 ? 3 : 1) * boost(s, 'eclair');
   const crit = s => critAt(s.up.chance);
-  const gain = s => tradeAt(s.up.negoce) * gainPerk(s) * (s.active.ruee > 0 ? 3 : 1);
+  const gain = s => tradeAt(s.up.negoce) * gainPerk(s) * (s.active.ruee > 0 ? 3 : 1) * boost(s, 'piece');
   const mileMult = n => 2 ** C.milestones.filter(m => n >= m).length;
   const genRate = (s, g, n = s.gen[g.id]) => g.rate * n * mileMult(n) * gainPerk(s) * (1 + perk(s, 'usine'));
   const basePassive = s => C.generators.reduce((a, g) => a + genRate(s, g), 0);
-  const passive = s => basePassive(s) * (s.active.ruee > 0 ? 3 : 1);
+  const passive = s => basePassive(s) * (s.active.ruee > 0 ? 3 : 1) * boost(s, 'piece');
 
   const depth = s => s.front + 1;
   const earn = (s, x) => { s.money += x; s.earned += x; return x; };
@@ -225,12 +226,22 @@ const Core = (() => {
     return ev;
   };
 
+  // --- Bonus attrapés à l'écran ---
+  const catchEvent = (s, id) => {
+    const e = byId(C.events.list, id), ev = [];
+    if (e.duration) { s.active[id] = e.duration; return { text: e.text, ev }; }
+    const { blocks, seconds } = C.events.gift;
+    const amount = earn(s, rockValue(depth(s)) * blocks * tradeAt(s.up.negoce) * gainPerk(s) + basePassive(s) * seconds);
+    givePower(s, ev);
+    return { amount, ev };
+  };
+
   // --- Temps ---
   const tick = (s, dt) => {
     if (!(dt > 0)) return 0;
-    // La ruée ne compte que pour sa durée restante, même si l'onglet dormait.
-    const boosted = Math.min(dt, s.active.ruee || 0);
-    const got = basePassive(s) * (dt + 2 * boosted);
+    // Ruée (x3) et pièce (x2) ne comptent que pour leur durée restante, même si l'onglet dormait.
+    const rush = Math.min(dt, s.active.ruee || 0), coin = Math.min(dt, s.active.piece || 0);
+    const got = basePassive(s) * (dt + 2 * rush + coin + 2 * Math.min(rush, coin));
     earn(s, got);
     s.time += dt;
     for (let r = Math.max(s.top, s.front - 1); r <= s.front + 1; r++) for (let c = 0; c < C.cols; c++) { // le magma découvert refroidit
@@ -349,6 +360,7 @@ const Core = (() => {
       s.stock[p.id] = Math.floor(num(d.stock?.[p.id], 0, 9));
       s.active[p.id] = num(d.active?.[p.id], 0, p.duration); s.cool[p.id] = num(d.cool?.[p.id], 0, p.cooldown);
     }
+    for (const e of C.events.list) if (e.duration) s.active[e.id] = num(d.active?.[e.id], 0, e.duration);
     const types = new Set(['roche', 'coffre', ...C.ores.map(o => o.id), ...C.specials.map(x => x.id)]);
     for (const x of C.specials) if (d.seen?.[x.id] === true) s.seen[x.id] = true;
     const ok = Array.isArray(d.rows) && s.top <= s.front + 1 && s.top + d.rows.length > s.front && d.rows.length < 40 &&
@@ -367,6 +379,6 @@ const Core = (() => {
   const create = () => { const s = newState(); ensureRows(s); return s; };
   return { C, byId, create, load, save, layer, layerIndex, isGate, rockValue, maxHp, cell, isEmpty, lost, overhead, exposed, damage, damageAt, hitRate, rateAt,
     crit, critAt, tradeAt, gain, mileMult, genRate, passive, basePassive, depth, upgradeQuote, genQuote, buyUpgrade, buyGen, genVisible, hit,
-    powerCost, canPower, usePower, tick, offline, gemsFor, perkCost, buyPerk, nextGem, buyBlue, wear, look, rebirth, goal, checkGoal, heat, unseen, discover, rnd };
+    powerCost, canPower, usePower, catchEvent, tick, offline, gemsFor, perkCost, buyPerk, nextGem, buyBlue, wear, look, rebirth, goal, checkGoal, heat, unseen, discover, rnd };
 })();
 if (typeof module !== 'undefined') module.exports = Core;
