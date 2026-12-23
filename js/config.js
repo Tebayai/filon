@@ -68,7 +68,7 @@ const CONFIG = {
   ],
   // Rebirth : gemmes roses gagnées selon la profondeur, dépensées en bonus permanents.
   // Prix d'un bonus : cost x (niveau + 1). step : gain par niveau.
-  rebirth: { depth: 75, from: 50, gems: 3, power: 1.6, showAt: 50 },
+  rebirth: { depth: 75, from: 50, gems: 3, power: 1.6 },
   blueRate: 10, // gemmes roses pour 1 diamant bleu
   // Cosmétiques, en diamants bleus, sans effet sur le jeu. Le premier de chaque liste est offert.
   skins: [

@@ -25,7 +25,7 @@
   // --- Panneaux ---
   const row = (id, name) => `<button class="item" data-id="${id}">${icon(id)}<span><strong><span>${name}</span><span class="lv num"></span></strong><span class="fx"></span></span><span class="buy"><em></em><span class="price num"></span><small></small></span></button>`;
   $('upList').innerHTML = C.upgrades.map(u => row(u.id, u.name)).join('') +
-    `<button class="item pres" id="presBtn" hidden>${icon('gemme')}<span><strong>Boutique</strong><span class="fx"></span></span><span class="buy">Voir</span></button><div class="lock" id="presLock"></div>`;
+    `<button class="item pres" id="presBtn">${icon('boutique')}<span><strong>Boutique</strong><span class="fx"></span></span><span class="buy">Voir</span></button>`;
   $('genList').innerHTML = C.generators.map(x => row(x.id, x.name).replace('</span></span><span class="buy">', '</span><span class="bar"><i></i></span></span><span class="buy">')).join('') + '<div class="lock" id="genLock"></div>';
   $('powers').innerHTML = C.powers.map((p, i) => `<button class="pow" data-id="${p.id}" title="${p.desc} (touche ${i + 1})"><span class="cd"></span><span class="stock"></span>${icon(p.id)}<strong>${p.name}</strong><span class="cost num"></span></button>`).join('');
   document.querySelectorAll('.qty').forEach(q => { q.innerHTML = [1, 10, 'max'].map(n => `<button data-n="${n}">${n === 'max' ? 'Max' : 'x' + n}</button>`).join(''); });
@@ -75,11 +75,8 @@
     $('tab-gen').classList.toggle('dot', any);
     $('genLock').style.display = next ? '' : 'none';
     if (next) set($('genLock'), `${next.name} : à découvrir à ${next.from} m`);
-    const sh = Core.gemsFor(Core.depth(S)), shop = S.best >= C.rebirth.showAt || S.runs > 0 || S.gems > 0 || S.blue > 0;
-    $('presBtn').style.display = shop ? '' : 'none'; $('presBtn').hidden = !shop; $('presLock').style.display = shop ? 'none' : '';
-    if (shop) set($('presBtn').querySelector('.fx'), sh ? `Rebirth : +${fmt(sh)} gemmes` : `Rebirth à ${C.rebirth.depth} m`);
-    else set($('presLock'), `Boutique : à découvrir à ${C.rebirth.showAt} m`);
-    $('shopBtn').hidden = !shop; set($('gems'), fmt(S.gems));
+    const sh = Core.gemsFor(Core.depth(S));
+    set($('presBtn').querySelector('.fx'), sh ? `Rebirth : +${fmt(sh)} gemmes` : `Rebirth à ${C.rebirth.depth} m`);
     $('shopBtn').classList.toggle('dot', C.perks.some(p => { const k = Core.perkCost(S, p.id); return k !== null && k <= S.gems; }));
 
     for (const { p, el, cd, stock, cost } of powEls) {

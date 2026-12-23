@@ -62,7 +62,7 @@ h2{margin:0;font-size:20px;font-weight:900;line-height:1.1}
 .item.bump>svg{animation:bump .22s}@keyframes bump{50%{transform:scale(1.22) rotate(-6deg)}}
 .lock{border:2px dashed var(--trait);border-radius:14px;padding:13px;color:var(--doux);font-size:14px;text-align:center}
 .item.pres{background:var(--rose-pale)}.item.pres .buy,.perk.ok .buy{background:var(--rose);box-shadow:0 3px 0 var(--rose-ombre)}
-#shopBtn{pointer-events:auto;position:relative;min-width:52px;padding:4px 8px;flex:none;display:grid;justify-items:center;align-content:center}#shopBtn[hidden]{display:none}#shopBtn svg{width:26px;height:26px}#shopBtn b{font-size:14px;line-height:1}
+#shopBtn{pointer-events:auto;position:relative;width:48px;flex:none;display:grid;place-items:center}#shopBtn svg{width:32px;height:32px}
 #shopBtn i{position:absolute;top:-4px;right:-4px;width:15px;height:15px;border-radius:50%;background:var(--rose);border:3px solid var(--prune);display:none}#shopBtn.dot i{display:block}
 dialog.shop{width:min(460px,calc(100vw - 20px));padding:16px}
 .shophead{display:flex;align-items:center;gap:7px;margin-bottom:12px}.shophead h2{margin:0;flex:1}.purse{display:flex;align-items:center;gap:4px;background:var(--rose-pale);border-radius:12px;padding:6px 10px 6px 6px;font-size:17px;font-weight:900;white-space:nowrap;flex:none}.purse svg{width:22px;height:22px}
@@ -100,9 +100,9 @@ dl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;margin:0 0
 @media(max-width:640px){
   #app{grid-template:minmax(0,58fr) auto minmax(0,42fr) / minmax(0,1fr);grid-template-areas:"mine" "tabs" "side"}
   .head{padding:8px 14px 6px}.panel h2{display:none}.head{justify-content:flex-end}.qty button{min-width:56px}
-  #hud{inset:8px 8px auto;gap:6px}#shopBtn{min-width:46px;padding:4px 5px}.depth{padding:7px 10px}#menuBtn{width:44px}#goal{top:66px;left:8px;right:8px;padding:6px 11px}#toasts{top:104px}
+  #hud{inset:8px 8px auto;gap:6px}#shopBtn{width:44px}.depth{padding:7px 10px}#menuBtn{width:44px}#goal{top:66px;left:8px;right:8px;padding:6px 11px}#toasts{top:104px}
   .cash b,.depth b{font-size:20px}.coin{width:28px;height:28px}
-  .shophead h2{font-size:20px}.looks{gap:5px}.look{padding:6px 2px}.look b{font-size:13px}.look span{width:calc(100% - 6px)}
+  .shophead h2{font-size:20px}.perk strong{font-size:14px}.looks{gap:5px}.look{padding:6px 2px}.look b{font-size:13px}.look span{width:calc(100% - 6px)}
   #disc{padding:5px 12px 5px 5px;gap:8px;border-radius:14px}#disc canvas{width:64px;height:64px}#disc b{font-size:20px;margin:0}#disc small{font-size:13px}#disc span{font-size:13px;line-height:1.2}
   #powers{left:8px;right:8px;bottom:10px}.pow{min-height:0;padding:5px 4px 6px}.pow svg{width:24px;height:24px}
 }
