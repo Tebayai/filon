@@ -66,9 +66,9 @@ const CONFIG = {
     { id: 'frenesie', name: 'Frénésie',  desc: 'Cadence x3',          duration: 12, cooldown: 60, blocks: 25, seconds: 15 },
     { id: 'ruee',     name: 'Ruée',      desc: 'Gains x3',            duration: 20, cooldown: 90, blocks: 35, seconds: 20 },
   ],
-  // Bonus à attraper : secondes avant le premier, puis entre deux, et durée de présence à l'écran.
+  // Bonus à attraper, un par un : secondes avant le tout premier, puis entre deux, et durée de présence à l'écran.
   events: {
-    first: 40, every: [60, 120], life: 20, gift: { blocks: 25, seconds: 45 },
+    first: 60, every: [240, 300], life: 20, gift: { blocks: 25, seconds: 45 },
     list: [
       { id: 'piece',  name: 'Pièce',  mult: 2, duration: 30, text: 'Gains x2 pendant 30 s' },
       { id: 'eclair', name: 'Éclair', mult: 2, duration: 30, text: 'Cadence x2 pendant 30 s' },

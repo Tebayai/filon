@@ -11,7 +11,7 @@ const Core = (() => {
     active: {}, cool: {},          // secondes restantes
     seed: (Math.random() * 2 ** 31) | 0,
     top: 0, front: -1, rows: [],   // rows[0] est la ligne « top »
-    best: 0, goal: 0, gems: 0, perks: Object.fromEntries(C.perks.map(p => [p.id, 0])), runs: 0, seen: {},
+    best: 0, goal: 0, gems: 0, perks: Object.fromEntries(C.perks.map(p => [p.id, 0])), runs: 0, bonusIn: C.events.first, seen: {},
     blue: 0, own: { skins: { base: true }, picks: { base: true } }, wear: { skins: 'base', picks: 'base' }, time: 0, lastSeen: Date.now(), sound: true,
   });
 
@@ -293,7 +293,7 @@ const Core = (() => {
     const n = gemsFor(depth(s));
     if (!n) return null;
     const f = newState();
-    Object.assign(f, { gems: s.gems + n, perks: { ...s.perks }, blue: s.blue, own: s.own, wear: s.wear, runs: s.runs + 1, best: s.best, seen: s.seen, goal: s.goal, sound: s.sound, time: s.time,
+    Object.assign(f, { gems: s.gems + n, perks: { ...s.perks }, blue: s.blue, bonusIn: s.bonusIn, own: s.own, wear: s.wear, runs: s.runs + 1, best: s.best, seen: s.seen, goal: s.goal, sound: s.sound, time: s.time,
       blocks: s.blocks, crits: s.crits, powersUsed: s.powersUsed, earned: s.earned });
     f.up.pioche = perk(f, 'depart');
     ensureRows(f);
@@ -348,7 +348,7 @@ const Core = (() => {
     if (Number.isInteger(d.front)) s.front = Math.max(-1, Math.min(d.front, 5000));
     // Avant la boutique, le rebirth donnait des « éclats » : ils deviennent des gemmes à dépenser.
     s.gems = Math.floor(num(d.gems ?? d.shards, 0, 1e9));
-    s.blue = Math.floor(num(d.blue, 0, 1e9));
+    s.blue = Math.floor(num(d.blue, 0, 1e9)); s.bonusIn = num(d.bonusIn, C.events.first, C.events.every[1]);
     for (const kind of ['skins', 'picks']) for (const x of C[kind]) {
       if (d.own?.[kind]?.[x.id] === true) s.own[kind][x.id] = true;
       if (d.wear?.[kind] === x.id && s.own[kind][x.id]) s.wear[kind] = x.id;

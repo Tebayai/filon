@@ -331,7 +331,7 @@
   const frame = now => {
     const dt = Math.min(1, Math.max(0, (now - last) / 1000)); last = now;
     Core.tick(S, dt); if (!dlg.open) dig(Math.min(dt, .1));
-    Events.step(Math.min(dt, .05), !dlg.open && S.blocks >= 8); // pas pendant les tout premiers blocs
+    Events.step(Math.min(dt, .05), !dlg.open && S.blocks >= 8, S); // pas pendant les tout premiers blocs
     if ((ui += dt) > .1) {
       ui = 0;
       const done = Core.checkGoal(S); if (done) { toast('Objectif atteint', `+${fmt(done.reward)}`); Sound.play('win'); }

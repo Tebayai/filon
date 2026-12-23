@@ -3,9 +3,9 @@ const Events = (() => {
   const E = CONFIG.events, SIZE = 84, GRAVITY = 1000;
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   const rand = (a, b) => a + Math.random() * (b - a);
-  let wait = E.first, now = null, lastId = null, caught = () => {};
+  let now = null, lastId = null, caught = () => {};
 
-  const remove = () => { now?.el.remove(); now = null; wait = rand(...E.every); };
+  const remove = () => { now?.el.remove(); now = null; };
   const grab = () => {
     if (!now) return;
     const { ev, x, y } = now;
@@ -31,9 +31,10 @@ const Events = (() => {
   };
 
   // active : faux pendant le tutoriel ou quand une fenêtre est ouverte. Le bonus se fige alors sans perdre de temps.
-  const step = (dt, active) => {
+  // s.bonusIn : attente avant le prochain, enregistrée avec la partie pour que recharger la page n'en donne pas un de plus.
+  const step = (dt, active, s) => {
     if (!active) return;
-    if (!now) { if ((wait -= dt) <= 0) spawn(); return; }
+    if (!now) { if ((s.bonusIn -= dt) <= 0) { s.bonusIn = rand(...E.every); spawn(); } return; }
     const o = now;
     if ((o.life -= dt) <= 0) { remove(); return; }
     const maxX = innerWidth - SIZE, floor = innerHeight - SIZE;
