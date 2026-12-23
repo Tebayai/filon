@@ -194,13 +194,14 @@ const Core = (() => {
     ev.push({ type: 'break', r, c, t, amount });
     if (t === 'coffre' && Math.random() < C.chestPowerChance) givePower(s, ev);
     if (r > s.front) {
+      const from = s.front + 1;
       s.stats.dug += r - s.front;
       s.front = r;
       s.best = Math.max(s.best, depth(s));
-      if (isGate(r)) {
-        const bonus = earn(s, rockValue(r) * 30 * gain(s));
-        if (isHeart(r) && !s.ended) { s.ended = Math.max(1, Math.floor(s.time)); s.gems += C.heart.gems; ev.push({ type: 'heart', r, c }); }
-        else ev.push({ type: 'layer', row: r + 1, bonus });
+      for (let y = from; y <= r; y++) if (isGate(y)) { // une explosion peut ouvrir un passage sous la dalle : elle compte comme franchie
+        const bonus = earn(s, rockValue(y) * 30 * gain(s));
+        if (isHeart(y) && !s.ended) { s.ended = Math.max(1, Math.floor(s.time)); s.gems += C.heart.gems; ev.push({ type: 'heart', r, c }); }
+        else ev.push({ type: 'layer', row: y + 1, bonus });
         givePower(s, ev);
       }
       ensureRows(s);
@@ -242,12 +243,13 @@ const Core = (() => {
     s.chain++; s.slip = 0; s.stats.bestChain = Math.max(s.stats.bestChain, s.chain);
     ev.push({ type: 'chain', r, c, n: s.chain, mult: chainMult(s.chain), up: chainMult(s.chain) > before });
   };
-  // Cases frappées par la méga pioche équipée, bloc visé compris
+  // Cases frappées par la méga pioche équipée, bloc visé compris. La zone s'arrête à la dalle d'une couche.
   const area = (s, r, c) => {
     const m = byId(C.megas, s.mega);
     if (!m) return [[r, c]];
     const c0 = Math.max(0, Math.min(C.cols - m.w, c - Math.floor((m.w - 1) / 2)));
-    return Array.from({ length: m.w * m.h }, (_, i) => [r + Math.floor(i / m.w), c0 + i % m.w]);
+    let h = 1; while (h < m.h && !isGate(r + h - 1)) h++;
+    return Array.from({ length: m.w * h }, (_, i) => [r + Math.floor(i / m.w), c0 + i % m.w]);
   };
   const givePower = (s, ev) => {
     const p = C.powers[Math.floor(Math.random() * C.powers.length)];
@@ -259,9 +261,11 @@ const Core = (() => {
     if (!exposed(s, r, c)) return ev;
     const isCrit = Math.random() < crit(s), d = damage(s) * (isCrit ? C.critMult : 1), fx = byId(C.megas, s.mega)?.fx || [];
     if (isCrit) s.crits++;
-    const others = s.mega ? area(s, r, c).filter(([y, z]) => y !== r || z !== c) : [];
+    const zone = area(s, r, c), others = zone.filter(([y, z]) => y !== r || z !== c), id = `${r},${c}`;
+    if (s.mega) for (const [y, z] of zone) { const k = cell(s, y, z); if (k) k.zone = k.hp > 0 ? id : null; }
     strike(s, r, c, d, isCrit, fx, true, ev);
     for (const [y, z] of others) if (cell(s, y, z)?.hp > 0) strike(s, y, z, d, false, fx, false, ev);
+    if (s.mega && zone.some(([y, z]) => cell(s, y, z)?.hp <= 0 && cell(s, y, z).zone === id)) collapse(s, id, ev);
     if (fx.includes('foudre') && Math.random() < C.fx.boltChance) bolt(s, r, c, ev);
     return ev;
   };
@@ -279,6 +283,17 @@ const Core = (() => {
     if (x.hp <= 1e-9) finish(s, r, c, aimed, ev);
   };
   const finish = (s, r, c, aimed, ev) => { if (aimed) chainStep(s, cell(s, r, c).t, r, c, ev); breakCell(s, r, c, ev); };
+  // Méga pioche : dès qu'un bloc de la zone casse, le reste suit, pour ne perdre aucun minerai.
+  // Une dalle ne tombe avec le reste que si c'est elle que le joueur vise.
+  const collapse = (s, id, ev) => {
+    const [r, c] = id.split(',').map(Number);
+    for (let y = r; y < r + 4; y++) for (let z = 0; z < C.cols; z++) {
+      const x = cell(s, y, z);
+      if (!x || x.zone !== id) continue;
+      x.zone = null;
+      if (x.hp > 0 && (!isGate(y) || y === r)) finish(s, y, z, z === c && y === r, ev);
+    }
+  };
   // Éclair : un minerai voisin de préférence, sinon une roche. Jamais plus bas que la ligne sous la taupe.
   const bolt = (s, r, c, ev) => {
     const near = [];
@@ -297,7 +312,7 @@ const Core = (() => {
     for (const [r, c, x] of lit) {
       if (x.hp <= 0) continue; // déjà emporté par un voisin
       x.hp -= damage(s) * C.fx.burn * Math.min(dt, x.burn); x.burn -= dt;
-      if (x.hp <= 1e-9) finish(s, r, c, x.aim, ev);
+      if (x.hp <= 1e-9) { finish(s, r, c, x.aim, ev); if (x.zone) collapse(s, x.zone, ev); }
     }
     return ev;
   };
