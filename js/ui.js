@@ -25,7 +25,7 @@
   // --- Panneaux ---
   const row = (id, name) => `<button class="item" data-id="${id}">${icon(id)}<span><strong><span>${name}</span><span class="lv num"></span></strong><span class="fx"></span></span><span class="buy"><em></em><span class="price num"></span><small></small></span></button>`;
   $('upList').innerHTML = C.upgrades.map(u => row(u.id, u.name)).join('') +
-    `<button class="item pres" id="presBtn" hidden>${icon('eclat')}<span><strong>Nouveau filon</strong><span class="fx"></span></span><span class="buy">Voir</span></button><div class="lock" id="presLock"></div>`;
+    `<button class="item pres" id="presBtn" hidden>${icon('gemme')}<span><strong>Rebirth</strong><span class="fx"></span></span><span class="buy">Voir</span></button><div class="lock" id="presLock"></div>`;
   $('genList').innerHTML = C.generators.map(x => row(x.id, x.name).replace('</span></span><span class="buy">', '</span><span class="bar"><i></i></span></span><span class="buy">')).join('') + '<div class="lock" id="genLock"></div>';
   $('powers').innerHTML = C.powers.map((p, i) => `<button class="pow" data-id="${p.id}" title="${p.desc} (touche ${i + 1})"><span class="cd"></span><span class="stock"></span>${icon(p.id)}<strong>${p.name}</strong><span class="cost num"></span></button>`).join('');
   document.querySelectorAll('.qty').forEach(q => { q.innerHTML = [1, 10, 'max'].map(n => `<button data-n="${n}">${n === 'max' ? 'Max' : 'x' + n}</button>`).join(''); });
@@ -35,7 +35,7 @@
   const powEls = C.powers.map(p => { const el = $('powers').querySelector(`[data-id=${p.id}]`); return { p, el, cd: el.querySelector('.cd'), stock: el.querySelector('.stock'), cost: el.querySelector('.cost') }; });
 
   const effect = {
-    pioche: n => fmt(Core.damageAt(S, n)), cadence: n => `${Core.rateAt(n).toFixed(1).replace('.', ',')}/s`,
+    pioche: n => fmt(Core.damageAt(S, n)), cadence: n => `${Core.rateAt(n, S).toFixed(1).replace('.', ',')}/s`,
     chance: n => pct(Core.critAt(n)), negoce: n => `x${fmt(Core.tradeAt(n))}`,
   };
   const priceTag = (o, q) => {
@@ -75,10 +75,13 @@
     $('tab-gen').classList.toggle('dot', any);
     $('genLock').style.display = next ? '' : 'none';
     if (next) set($('genLock'), `${next.name} : à découvrir à ${next.from} m`);
-    const sh = Core.shardsFor(Core.depth(S));
+    const sh = Core.gemsFor(Core.depth(S));
     $('presBtn').style.display = sh ? '' : 'none'; $('presBtn').hidden = !sh; $('presLock').style.display = sh ? 'none' : '';
-    if (sh) set($('presBtn').querySelector('.fx'), `+${sh} éclats, soit +${sh * C.shardBonus * 100} %`);
-    else set($('presLock'), `Nouveau filon : bonus permanent à partir de ${C.prestigeDepth} m`);
+    if (sh) set($('presBtn').querySelector('.fx'), `+${fmt(sh)} gemmes roses`);
+    else set($('presLock'), `Rebirth : gemmes roses à partir de ${C.rebirth.depth} m`);
+    const shop = S.best >= C.rebirth.showAt || S.runs > 0 || S.gems > 0;
+    $('shopBtn').hidden = !shop; set($('gems'), fmt(S.gems));
+    $('shopBtn').classList.toggle('dot', C.perks.some(p => { const k = Core.perkCost(S, p.id); return k !== null && k <= S.gems; }));
 
     for (const { p, el, cd, stock, cost } of powEls) {
       const a = S.active[p.id] || 0, k = S.cool[p.id] || 0, ok = Core.canPower(S, p.id);
@@ -230,12 +233,12 @@
   // --- Fenêtres ---
   const dlg = $('dlg');
   const open = (html, on = {}) => {
-    release(); dlg.innerHTML = html; if (!dlg.open) dlg.showModal();
+    release(); dlg.className = ''; dlg.innerHTML = html; if (!dlg.open) dlg.showModal();
     dlg.onclick = e => { if (e.target === dlg) return dlg.close(); const a = e.target.closest('[data-a]')?.dataset.a; if (a === 'close') dlg.close(); else if (a) on[a]?.(); };
   };
   const swap = s => { S = s; View.reset(); View.home(S); keyAim = null; target = null; Sound.set(S.sound); persist(); refresh(); };
   const menu = () => open(`<h2>Filon</h2>
-    <dl><dt>Record</dt><dd>${S.best} m</dd><dt>Blocs cassés</dt><dd>${fmt(S.blocks)}</dd><dt>Argent gagné</dt><dd>${fmt(S.earned)}</dd><dt>Éclats</dt><dd>${S.shards} (+${Math.round(S.shards * C.shardBonus * 100)} %)</dd><dt>Temps de jeu</dt><dd>${span(S.time)}</dd></dl>
+    <dl><dt>Record</dt><dd>${S.best} m</dd><dt>Blocs cassés</dt><dd>${fmt(S.blocks)}</dd><dt>Argent gagné</dt><dd>${fmt(S.earned)}</dd><dt>Rebirths</dt><dd>${S.runs}</dd><dt>Gemmes roses</dt><dd>${fmt(S.gems)}</dd><dt>Temps de jeu</dt><dd>${span(S.time)}</dd></dl>
     <p>${storageOk ? 'La partie s’enregistre toute seule dans ce navigateur.' : 'Ce navigateur bloque l’enregistrement. Copie ton code avant de fermer.'}</p>
     <div class="row"><button class="btn main" data-a="close">Continuer</button><button class="btn" data-a="book">Carnet de découvertes : ${C.specials.filter(x => S.seen[x.id]).length} / ${C.specials.length}</button><button class="btn" data-a="snd">Son : ${S.sound ? 'activé' : 'coupé'}</button><button class="btn" data-a="code">Copier ou charger une partie</button><button class="btn bad" data-a="wipe">Tout effacer</button></div>`,
     { snd: () => { S.sound = !S.sound; Sound.set(S.sound); persist(); menu(); }, code: codes, wipe, book });
@@ -253,15 +256,49 @@
     });
     $('code').value = toCode();
   };
-  const wipe = () => open('<h2>Tout effacer ?</h2><p>La partie, le record et les éclats seront perdus. Rien ne permet de les récupérer sans code de partie.</p><div class="row"><button class="btn main" data-a="back">Garder ma partie</button><button class="btn bad" data-a="yes">Effacer</button></div>',
+  const wipe = () => open('<h2>Tout effacer ?</h2><p>La partie, le record, les gemmes et les bonus seront perdus. Rien ne permet de les récupérer sans code de partie.</p><div class="row"><button class="btn main" data-a="back">Garder ma partie</button><button class="btn bad" data-a="yes">Effacer</button></div>',
     { back: menu, yes: () => { swap(Core.create()); dlg.close(); } });
   $('menuBtn').addEventListener('click', menu);
-  $('presBtn').addEventListener('click', () => {
-    const n = Core.shardsFor(Core.depth(S)); if (!n) return;
-    open(`<h2>Ouvrir un nouveau filon</h2><div class="hero">${icon('eclat')}+${n} éclats</div><p>Chaque éclat augmente pour toujours ta force et tous tes gains de ${C.shardBonus * 100} %. Tu repars de la surface sans argent, améliorations ni générateurs. Descendre plus profond avant de partir rapporte davantage.</p>
-      <div class="row"><button class="btn main" data-a="go">Repartir de la surface</button><button class="btn" data-a="close">Continuer à descendre</button></div>`,
-      { go: () => { const s = Core.prestige(S); if (s) { swap(s); dlg.close(); toast('Nouveau filon', `+${n} éclats`, true); Sound.play('win'); } } });
+
+  // --- Boutique ---
+  // Un onglet = une entrée ici. La barre d'onglets apparaît dès qu'il y en a deux (par exemple un futur onglet payant).
+  const perkText = (p, n) => p.id === 'depart' ? `+${n * p.step} ${p.text}` : `+${Math.round(n * p.step * 100)} % ${p.text}`;
+  const gemShop = () => {
+    const d = Core.depth(S), n = Core.gemsFor(d), from = Math.min(1, d / C.rebirth.depth);
+    return (n
+      ? `<div class="rebirth"><strong>Rebirth : +${fmt(n)} gemmes</strong><p>Tu en es à ${d} m. Prochaine gemme à ${Core.nextGem(d)} m.</p><button class="btn pink" data-a="ask">Faire un rebirth</button></div>`
+      : `<div class="rebirth"><strong>Rebirth à ${C.rebirth.depth} m</strong><p>Repars de la surface et gagne des gemmes roses pour acheter des bonus qui restent pour toujours.</p><span class="bar"><i style="transform:scaleX(${from})"></i></span></div>`) +
+      `<div class="perks">${C.perks.map(p => {
+        const lv = S.perks[p.id], cost = Core.perkCost(S, p.id), ok = cost !== null && cost <= S.gems;
+        const fx = cost === null ? perkText(p, lv) : lv ? `${perkText(p, lv).split(' ' + p.text)[0]} → ${perkText(p, lv + 1)}` : perkText(p, 1);
+        return `<button class="item perk${ok ? ' ok' : ''}" data-perk="${p.id}" aria-disabled="${!ok}">${icon(p.icon)}<span><strong><span>${p.name}</span><span class="lv num">Niv. ${lv}</span></strong><span class="fx">${fx}</span></span><span class="buy num">${cost === null ? 'Max' : icon('gemme') + fmt(cost)}</span></button>`;
+      }).join('')}</div>`;
+  };
+  const SHOP = [{ id: 'gemmes', name: 'Gemmes', view: gemShop }];
+  let shopTab = SHOP[0].id;
+  const openShop = () => {
+    const tab = SHOP.find(x => x.id === shopTab), scroll = dlg.classList.contains('shop') ? dlg.scrollTop : 0;
+    open(`<div class="shophead"><h2>Boutique</h2><span class="purse num">${icon('gemme')}${fmt(S.gems)}</span><button class="x" data-a="close" aria-label="Fermer">×</button></div>` +
+      (SHOP.length > 1 ? `<div class="shoptabs" role="tablist">${SHOP.map(x => `<button role="tab" data-shop="${x.id}" aria-selected="${x.id === shopTab}">${x.name}</button>`).join('')}</div>` : '') + tab.view(), { ask: askRebirth });
+    dlg.classList.add('shop'); dlg.scrollTop = scroll;
+  };
+  dlg.addEventListener('click', e => {
+    const go = e.target.closest('[data-shop]')?.dataset.shop, id = e.target.closest('[data-perk]')?.dataset.perk;
+    if (go) { shopTab = go; openShop(); }
+    if (!id || !Core.buyPerk(S, id)) return;
+    Sound.unlock(); Sound.play('win'); persist(); refresh(); openShop();
+    const el = dlg.querySelector(`[data-perk=${id}]`); el.focus(); el.classList.add('bump');
   });
+  const askRebirth = () => {
+    const n = Core.gemsFor(Core.depth(S)); if (!n) return;
+    open(`<h2>Faire un rebirth ?</h2><div class="hero">${icon('gemme')}+${fmt(n)}</div>
+      <p><b>Tu gardes</b> tes gemmes, tes bonus, ton record et ton carnet.</p><p><b>Tu perds</b> ton argent, tes améliorations et tes générateurs.</p><p>Plus tu descends avant, plus tu gagnes de gemmes : la prochaine est à ${Core.nextGem(Core.depth(S))} m.</p>
+      <div class="row"><button class="btn pink" data-a="go">Repartir de la surface</button><button class="btn" data-a="back">Pas maintenant</button></div>`, {
+      back: openShop,
+      go: () => { const s = Core.rebirth(S); if (!s) return; swap(s); View.flash(); Sound.play('discover'); openShop(); },
+    });
+  };
+  $('shopBtn').addEventListener('click', openShop); $('presBtn').addEventListener('click', openShop);
 
   const welcome = away => {
     if (away.away < C.offlineMinSeconds || away.amount < 1) return;

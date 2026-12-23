@@ -64,7 +64,17 @@ const CONFIG = {
     { id: 'frenesie', name: 'Frénésie',  desc: 'Cadence x3',          duration: 12, cooldown: 60, blocks: 25, seconds: 15 },
     { id: 'ruee',     name: 'Ruée',      desc: 'Gains x3',            duration: 20, cooldown: 90, blocks: 35, seconds: 20 },
   ],
-  prestigeDepth: 100, shardBonus: 0.1,
+  // Rebirth : gemmes roses gagnées selon la profondeur, dépensées en bonus permanents.
+  // Prix d'un bonus : cost x (niveau + 1). step : gain par niveau.
+  rebirth: { depth: 75, from: 50, gems: 3, power: 1.6, showAt: 50 },
+  perks: [
+    { id: 'force',    icon: 'pioche',   name: 'Pioche',      cost: 1, step: 0.3,  max: Infinity, text: 'force' },
+    { id: 'gains',    icon: 'negoce',   name: 'Gains',       cost: 1, step: 0.25, max: Infinity, text: 'argent gagné' },
+    { id: 'usine',    icon: 'foreuse',  name: 'Générateurs', cost: 1, step: 0.3,  max: Infinity, text: 'production' },
+    { id: 'vitesse',  icon: 'cadence',  name: 'Cadence',     cost: 2, step: 0.05, max: 10, text: 'vitesse de frappe' },
+    { id: 'chance',   icon: 'trefle',   name: 'Chance',      cost: 2, step: 0.08, max: 10, text: 'minerais et coffres' },
+    { id: 'depart',   icon: 'fusee',    name: 'Bon départ',  cost: 2, step: 4,    max: 5,  text: 'niveaux de pioche au départ' },
+  ],
   offlineHours: 8, offlineMinSeconds: 60,
 };
 if (typeof module !== 'undefined') module.exports = CONFIG;

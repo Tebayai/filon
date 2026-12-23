@@ -11,7 +11,7 @@ const Core = (() => {
     active: {}, cool: {},          // secondes restantes
     seed: (Math.random() * 2 ** 31) | 0,
     top: 0, front: -1, rows: [],   // rows[0] est la ligne « top »
-    best: 0, goal: 0, shards: 0, runs: 0, seen: {}, time: 0, lastSeen: Date.now(), sound: true,
+    best: 0, goal: 0, gems: 0, perks: Object.fromEntries(C.perks.map(p => [p.id, 0])), runs: 0, seen: {}, time: 0, lastSeen: Date.now(), sound: true,
   });
 
   // Hasard reproductible par case
@@ -58,19 +58,21 @@ const Core = (() => {
     return (list.find(o => (x -= o.w) < 0) || list[0]).id;
   };
 
-  const makeRow = (seed, r) => Array.from({ length: C.cols }, (_, c) => {
+  const perk = (s, id) => s.perks[id] * byId(C.perks, id).step;
+  const makeRow = (s, r) => rowFor(s.seed, r, 1 + perk(s, 'chance'));
+  const rowFor = (seed, r, luck) => Array.from({ length: C.cols }, (_, c) => {
     let t = 'roche';
     if (!isGate(r) && r > 0) {
       const p = rnd(seed, r, c, 0);
-      if (p < C.chestChance) t = 'coffre';
-      else if (p < C.chestChance + C.oreChance) {
+      if (p < C.chestChance * luck) t = 'coffre';
+      else if (p < (C.chestChance + C.oreChance) * luck) {
         t = pickOre(r, rnd(seed, r, c, 1));
       }
       if (t !== 'coffre' || r % C.layerSize === 2) t = specialAt(seed, r, c) || t;
     }
     return { t, hp: maxHp(r, t) };
   });
-  const ensureRows = s => { while (s.top + s.rows.length < s.front + 14) s.rows.push(makeRow(s.seed, s.top + s.rows.length)); };
+  const ensureRows = s => { while (s.top + s.rows.length < s.front + 14) s.rows.push(makeRow(s, s.top + s.rows.length)); };
 
   const cell = (s, r, c) => (c < 0 || c >= C.cols || r < s.top) ? null : (s.rows[r - s.top] || [])[c] || null;
   const isEmpty = (s, r, c) => {
@@ -90,17 +92,17 @@ const Core = (() => {
   };
 
   // --- Statistiques du joueur ---
-  const shardMult = s => 1 + s.shards * C.shardBonus;
-  const damageAt = (s, n) => (1 + n) * 2 ** Math.floor(n / 25) * shardMult(s);
-  const rateAt = n => C.baseRate + n * 0.25;
+  const gainPerk = s => 1 + perk(s, 'gains');
+  const damageAt = (s, n) => (1 + n) * 2 ** Math.floor(n / 25) * (1 + perk(s, 'force'));
+  const rateAt = (n, s) => (C.baseRate + n * 0.25) * (s ? 1 + perk(s, 'vitesse') : 1);
   const critAt = n => 0.04 + n * 0.02;
   const tradeAt = n => 1.1 ** n;
   const damage = s => damageAt(s, s.up.pioche);
-  const hitRate = s => rateAt(s.up.cadence) * (s.active.frenesie > 0 ? 3 : 1);
+  const hitRate = s => rateAt(s.up.cadence, s) * (s.active.frenesie > 0 ? 3 : 1);
   const crit = s => critAt(s.up.chance);
-  const gain = s => tradeAt(s.up.negoce) * shardMult(s) * (s.active.ruee > 0 ? 3 : 1);
+  const gain = s => tradeAt(s.up.negoce) * gainPerk(s) * (s.active.ruee > 0 ? 3 : 1);
   const mileMult = n => 2 ** C.milestones.filter(m => n >= m).length;
-  const genRate = (s, g, n = s.gen[g.id]) => g.rate * n * mileMult(n) * shardMult(s);
+  const genRate = (s, g, n = s.gen[g.id]) => g.rate * n * mileMult(n) * gainPerk(s) * (1 + perk(s, 'usine'));
   const basePassive = s => C.generators.reduce((a, g) => a + genRate(s, g), 0);
   const passive = s => basePassive(s) * (s.active.ruee > 0 ? 3 : 1);
 
@@ -206,7 +208,7 @@ const Core = (() => {
   // --- Pouvoirs ---
   const powerCost = (s, id) => {
     const p = byId(C.powers, id);
-    return Math.ceil(rockValue(depth(s)) * p.blocks * tradeAt(s.up.negoce) * shardMult(s) + basePassive(s) * p.seconds);
+    return Math.ceil(rockValue(depth(s)) * p.blocks * tradeAt(s.up.negoce) * gainPerk(s) + basePassive(s) * p.seconds);
   };
   const canPower = (s, id) => !(s.cool[id] > 0) && (s.stock[id] > 0 || s.money >= powerCost(s, id));
   const usePower = (s, id, at) => {
@@ -249,14 +251,24 @@ const Core = (() => {
   const unseen = s => (layer(s.front + 1).sp || []).map(id => byId(C.specials, id)).find(x => !s.seen[x.id]);
   const discover = s => { const x = unseen(s); if (x) s.seen[x.id] = true; return x || null; };
 
-  // --- Nouveau filon ---
-  const shardsFor = d => d < C.prestigeDepth ? 0 : Math.floor(5 * ((d - 75) / 25) ** 1.5);
-  const prestige = s => {
-    const n = shardsFor(depth(s));
+  // --- Rebirth et boutique de gemmes ---
+  const R = C.rebirth;
+  const gemsFor = d => d < R.depth ? 0 : Math.floor(R.gems * ((d - R.from) / 25) ** R.power + 1e-9);
+  const nextGem = d => { let n = Math.max(d + 1, R.depth); while (gemsFor(n) <= gemsFor(d)) n++; return n; }; // profondeur de la prochaine gemme
+  const perkCost = (s, id) => { const p = byId(C.perks, id); return s.perks[id] >= p.max ? null : p.cost * (s.perks[id] + 1); };
+  const buyPerk = (s, id) => {
+    const cost = perkCost(s, id);
+    if (cost === null || s.gems < cost) return false;
+    s.gems -= cost; s.perks[id]++;
+    return true;
+  };
+  const rebirth = s => {
+    const n = gemsFor(depth(s));
     if (!n) return null;
     const f = newState();
-    Object.assign(f, { shards: s.shards + n, runs: s.runs + 1, best: s.best, seen: s.seen, goal: s.goal, sound: s.sound, time: s.time,
+    Object.assign(f, { gems: s.gems + n, perks: { ...s.perks }, runs: s.runs + 1, best: s.best, seen: s.seen, goal: s.goal, sound: s.sound, time: s.time,
       blocks: s.blocks, crits: s.crits, powersUsed: s.powersUsed, earned: s.earned });
+    f.up.pioche = perk(f, 'depart');
     ensureRows(f);
     return f;
   };
@@ -281,7 +293,7 @@ const Core = (() => {
     { text: 'Descends à 75 m', need: 75, have: s => s.best },
     { text: 'Utilise 15 pouvoirs', need: 15, have: s => s.powersUsed },
     { text: 'Descends à 100 m', need: 100, have: s => s.best },
-    { text: 'Ouvre un nouveau filon', need: 1, have: s => s.runs },
+    { text: 'Fais ton premier rebirth', need: 1, have: s => s.runs },
   ];
   const goal = s => {
     if (s.goal < goals.length) return goals[s.goal];
@@ -292,7 +304,7 @@ const Core = (() => {
     const g = goal(s);
     if (g.have(s) < g.need) return null;
     s.goal++;
-    return { text: g.text, reward: earn(s, rockValue(depth(s)) * 12 * tradeAt(s.up.negoce) * shardMult(s) + basePassive(s) * 10) };
+    return { text: g.text, reward: earn(s, rockValue(depth(s)) * 12 * tradeAt(s.up.negoce) * gainPerk(s) + basePassive(s) * 10) };
   };
 
   // --- Sauvegarde : tout est revalidé, un code abîmé ou trafiqué ne casse pas le jeu ---
@@ -303,10 +315,13 @@ const Core = (() => {
     const s = newState();
     const num = (x, def, max = 1e300) => Number.isFinite(x) && x >= 0 ? Math.min(x, max) : def;
     for (const k of ['money', 'earned', 'time']) s[k] = num(d[k], 0);
-    for (const k of ['blocks', 'crits', 'powersUsed', 'shards', 'runs', 'best', 'goal', 'top']) s[k] = Math.floor(num(d[k], 0, 1e9));
+    for (const k of ['blocks', 'crits', 'powersUsed', 'runs', 'best', 'goal', 'top']) s[k] = Math.floor(num(d[k], 0, 1e9));
     s.lastSeen = num(d.lastSeen, Date.now()); s.sound = d.sound !== false;
     if (Number.isInteger(d.seed)) s.seed = d.seed | 0;
     if (Number.isInteger(d.front)) s.front = Math.max(-1, Math.min(d.front, 5000));
+    // Avant la boutique, le rebirth donnait des « éclats » : ils deviennent des gemmes à dépenser.
+    s.gems = Math.floor(num(d.gems ?? d.shards, 0, 1e9));
+    for (const p of C.perks) s.perks[p.id] = Math.floor(Math.min(num(d.perks?.[p.id], 0, 1e6), p.max));
     for (const u of C.upgrades) s.up[u.id] = Math.floor(Math.min(num(d.up?.[u.id], 0, 5000), u.max));
     for (const g of C.generators) s.gen[g.id] = Math.floor(num(d.gen?.[g.id], 0, 4000));
     for (const p of C.powers) {
@@ -321,7 +336,7 @@ const Core = (() => {
     if (ok && !d.seen) s.rows.length = Math.min(s.rows.length, s.front + 2 - s.top); // partie d'avant les surprises : on les ajoute sous la taupe
     else { // carte illisible : on la régénère à la même profondeur
       s.top = Math.max(0, s.front); s.rows = [];
-      if (s.front >= 0) { s.rows.push(makeRow(s.seed, s.front)); s.rows[0].forEach(x => x.hp = 0); }
+      if (s.front >= 0) { s.rows.push(makeRow(s, s.front)); s.rows[0].forEach(x => x.hp = 0); }
     }
     s.best = Math.max(s.best, depth(s));
     ensureRows(s);
@@ -331,6 +346,6 @@ const Core = (() => {
   const create = () => { const s = newState(); ensureRows(s); return s; };
   return { C, byId, create, load, save, layer, layerIndex, isGate, rockValue, maxHp, cell, isEmpty, lost, overhead, exposed, damage, damageAt, hitRate, rateAt,
     crit, critAt, tradeAt, gain, mileMult, genRate, passive, basePassive, depth, upgradeQuote, genQuote, buyUpgrade, buyGen, genVisible, hit,
-    powerCost, canPower, usePower, tick, offline, shardsFor, shardMult, prestige, goal, checkGoal, heat, unseen, discover, rnd };
+    powerCost, canPower, usePower, tick, offline, gemsFor, perkCost, buyPerk, nextGem, rebirth, goal, checkGoal, heat, unseen, discover, rnd };
 })();
 if (typeof module !== 'undefined') module.exports = Core;
