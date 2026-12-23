@@ -1,6 +1,6 @@
 # Filon
 
-Un jeu de minage pour navigateur. On reste appuyé sur un bloc, une taupe creuse, et plus on descend, plus la roche est dure et rapporte. L'argent gagné achète des améliorations, des pouvoirs et des générateurs passifs.
+Un jeu de minage pour navigateur et Android. On reste appuyé sur un bloc, une taupe creuse, et plus on descend, plus la roche est dure et rapporte. L'argent gagné achète des améliorations, des pouvoirs et des générateurs passifs.
 
 ## Jouer en local
 
@@ -19,5 +19,21 @@ Au clavier : flèches pour viser, espace pour creuser, `1` `2` `3` pour les pouv
 | `js/events.js` | Bonus qui rebondissent à l'écran |
 | `js/audio.js` | Sons synthétisés |
 | `css/style.css` | Styles |
+| `fonts/` | Police Rubik (licence OFL), pour jouer hors connexion |
+| `android/` | Projet Android, qui embarque les fichiers ci-dessus sans les modifier |
 
 La partie est enregistrée dans le navigateur (`localStorage`). Le menu du jeu fournit un code pour la déplacer.
+
+## Version Android
+
+L'application affiche exactement le même jeu, grâce à [Capacitor](https://capacitorjs.com). Il n'y a qu'un seul code à modifier. Il faut Node.js 24 et Android Studio.
+
+```sh
+npm install        # la première fois
+npm run android    # copie le jeu dans le projet Android, à refaire après chaque changement
+npx cap open android
+```
+
+Le bouton « Run » d'Android Studio lance le jeu sur un téléphone branché.
+
+Pour une version à envoyer sur le Play Store, place la clé de signature et `keystore.properties` dans `android/`, augmente `versionCode` dans `android/app/build.gradle`, puis lance `./gradlew bundleRelease` dans `android/`. La clé ne doit jamais être ajoutée au dépôt.

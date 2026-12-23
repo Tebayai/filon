@@ -13,6 +13,7 @@
   };
   const pct = n => `${Math.round(n * 100)} %`;
   const span = s => s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.floor(s % 3600 / 60)} min` : s >= 60 ? `${Math.floor(s / 60)} min` : `${Math.floor(s)} s`;
+  const app = window.Capacitor?.Plugins?.App; // seulement dans l'application Android
   const set = (el, v) => { if (el.textContent !== v) el.textContent = v; };
 
   let S, want = 1, pointer = null, keyAim = null, keyDig = false, target = null, acc = 0, storageOk = true;
@@ -269,7 +270,7 @@
   const swap = s => { S = s; Core.daily(S, today()); Events.clear(); View.reset(); View.home(S); keyAim = null; target = null; Sound.set(S.sound); persist(); refresh(); };
   const menu = () => open(`<h2>Filon</h2>
     <dl><dt>Record</dt><dd>${S.best} m</dd><dt>Blocs cassés</dt><dd>${fmt(S.blocks)}</dd><dt>Argent gagné</dt><dd>${fmt(S.earned)}</dd><dt>Rebirths</dt><dd>${S.runs}</dd><dt>Gemmes roses</dt><dd>${fmt(S.gems)}</dd><dt>Diamants bleus</dt><dd>${fmt(S.blue)}</dd><dt>Temps de jeu</dt><dd>${span(S.time)}</dd></dl>
-    <p>${storageOk ? 'La partie s’enregistre toute seule dans ce navigateur.' : 'Ce navigateur bloque l’enregistrement. Copie ton code avant de fermer.'}</p>
+    <p>${storageOk ? `La partie s’enregistre toute seule ${app ? 'sur ce téléphone' : 'dans ce navigateur'}.` : `${app ? 'Ce téléphone' : 'Ce navigateur'} bloque l’enregistrement. Copie ton code avant de fermer.`}</p>
     <div class="row"><button class="btn main" data-a="close">Continuer</button><button class="btn" data-a="book">Carnet de découvertes : ${C.specials.filter(x => S.seen[x.id]).length} / ${C.specials.length}</button><button class="btn" data-a="snd">Son : ${S.sound ? 'activé' : 'coupé'}</button><button class="btn" data-a="code">Copier ou charger une partie</button><button class="btn bad" data-a="wipe">Tout effacer</button></div>`,
     { snd: () => { S.sound = !S.sound; Sound.set(S.sound); persist(); menu(); }, code: codes, wipe, book });
   const book = () => {
@@ -281,7 +282,7 @@
       <textarea id="code" aria-label="Code de partie" spellcheck="false"></textarea><p id="msg" role="status"></p>
       <div class="row"><button class="btn main" data-a="copy">Copier le code</button><button class="btn" data-a="load">Charger le code collé</button><button class="btn" data-a="back">Retour</button></div>`, {
       back: menu,
-      copy: () => { const c = toCode(); $('code').value = c; $('code').select(); (navigator.clipboard?.writeText(c) ?? Promise.reject()).then(() => set($('msg'), 'Code copié.'), () => set($('msg'), 'Copie refusée : le code est sélectionné, copie-le à la main.')); },
+      copy: () => { const c = toCode(); $('code').value = c; $('code').select(); (navigator.clipboard?.writeText(c) ?? Promise.reject()).catch(() => { if (!document.execCommand('copy')) throw 0; }).then(() => set($('msg'), 'Code copié.'), () => set($('msg'), 'Copie refusée : le code est sélectionné, copie-le à la main.')); },
       load: () => { let s; try { s = fromCode($('code').value); } catch { return set($('msg'), 'Ce code n’est pas valide. Ta partie actuelle est intacte.'); } swap(s); dlg.close(); toast('Partie chargée'); },
     });
     $('code').value = toCode();
@@ -448,6 +449,13 @@
     if (away.away < C.offlineMinSeconds || away.amount < 1) return;
     open(`<h2>Bon retour !</h2><p>Tes générateurs ont travaillé pendant ${span(Math.min(away.away, C.offlineHours * 3600))}.</p><div class="hero">${icon('coin')}+${fmt(away.amount)}</div><div class="row"><button class="btn main" data-a="close">Continuer à creuser</button></div>`);
   };
+
+  // Bouton retour d'Android : ferme la fenêtre ouverte ou revient à la précédente, sinon met le jeu en arrière-plan.
+  app?.addListener('backButton', () => {
+    if (!dlg.open) { persist(); app.minimizeApp(); return; }
+    const back = dlg.querySelector('[data-a=back]');
+    if (back) back.click(); else dlg.close();
+  });
 
   // --- Boucle ---
   let last = 0, ui = 0, saveIn = 10;
