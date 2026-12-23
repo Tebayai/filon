@@ -79,7 +79,6 @@ const CONFIG = {
   powers: [
     { id: 'dynamite', name: 'Dynamite',  desc: 'Explose tout autour', duration: 0,  cooldown: 20, blocks: 14, seconds: 8, dmg: 25 },
     { id: 'frenesie', name: 'Frénésie',  desc: 'Cadence x3',          duration: 12, cooldown: 60, blocks: 25, seconds: 15 },
-    { id: 'ruee',     name: 'Ruée',      desc: 'Gains x3',            duration: 20, cooldown: 90, blocks: 35, seconds: 20 },
   ],
   // Bonus à attraper, un par un : secondes avant le tout premier, puis entre deux, et durée de présence à l'écran.
   events: {

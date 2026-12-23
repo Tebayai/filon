@@ -47,7 +47,7 @@
   };
   const refresh = () => {
     set($('money'), fmt(S.money)); set($('persec'), `+${fmt(Core.passive(S))} / s`);
-    document.querySelector('.cash').classList.toggle('boost', S.active.ruee > 0 || S.active.piece > 0);
+    document.querySelector('.cash').classList.toggle('boost', S.active.piece > 0);
     const on = C.events.list.filter(e => S.active[e.id] > 0), key = on.map(e => e.id).join();
     if ($('boosts').dataset.key !== key) { $('boosts').dataset.key = key; $('boosts').innerHTML = on.map(e => `<span>${icon('ev-' + e.id)}<b></b></span>`).join(''); }
     on.forEach((e, i) => set($('boosts').children[i].lastChild, `${e.id === 'piece' ? 'Gains' : 'Cadence'} x${e.mult} : ${Math.ceil(S.active[e.id])} s`));
@@ -85,7 +85,7 @@
     $('questBtn').classList.toggle('dot', Core.rewards(S) > 0);
     for (const { p, el, cd, stock, cost } of powEls) {
       const a = S.active[p.id] || 0, k = S.cool[p.id] || 0, ok = Core.canPower(S, p.id);
-      el.classList.toggle('ok', ok && !a); el.classList.toggle('on', a > 0); el.setAttribute('aria-disabled', !ok);
+      el.classList.toggle('ok', ok && !a); el.classList.toggle('on', a > 0); el.classList.toggle('wait', a > 0 || k > 0); el.setAttribute('aria-disabled', !ok);
       set(stock, S.stock[p.id] ? String(S.stock[p.id]) : '');
       set(cost, a ? `${Math.ceil(a)} s` : k ? `${Math.ceil(k)} s` : S.stock[p.id] ? 'Gratuit' : fmt(Core.powerCost(S, p.id)));
       cd.style.transform = `scaleY(${a ? 0 : k / p.cooldown})`;
@@ -229,7 +229,11 @@
     if (!ev) return;
     Sound.play('power'); show(ev); refresh();
   };
-  $('powers').addEventListener('click', e => { const b = e.target.closest('.pow'); if (b) firePower(b.dataset.id); });
+  $('powers').addEventListener('click', e => { const b = e.target.closest('.pow'); if (!b) return;
+    const p = Core.byId(C.powers, b.dataset.id);
+    if (Core.canPower(S, p.id)) firePower(p.id);
+    else if (!(S.cool[p.id] > 0 || S.active[p.id] > 0)) toast(p.name, `Il te faut ${fmt(Core.powerCost(S, p.id))} pièces`); // sur téléphone, le prix n'est pas affiché
+  });
   const bought = (el, n) => { if (!n) return; Sound.unlock(); Sound.play('buy'); el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); refresh(); };
   // Maintenir un bouton d'achat répète l'achat.
   const buyList = (list, buy) => {
@@ -245,7 +249,8 @@
     list.addEventListener('click', e => { const b = e.target.closest('.item[data-id]'); if (b && !(held && e.detail)) bought(b, buy(S, b.dataset.id, want)); held = false; });
   };
   buyList($('upList'), Core.buyUpgrade); buyList($('genList'), Core.buyGen);
-  const setQty = n => { want = n; document.querySelectorAll('.qty button').forEach(b => b.setAttribute('aria-pressed', b.dataset.n === String(n))); if (S) refresh(); };
+  const setQty = n => { want = n; document.querySelectorAll('.qty button').forEach(b => b.setAttribute('aria-pressed', b.dataset.n === String(n))); set($('qtyBtn').lastChild, n === 'max' ? 'Max' : 'x' + n); $('qtyBtn').setAttribute('aria-label', `Quantité par achat : ${n}. Appuie pour changer`); if (S) refresh(); };
+  $('qtyBtn').addEventListener('click', () => setQty({ 1: 10, 10: 'max', max: 1 }[want])); // sur téléphone, un seul bouton à côté des onglets
   document.querySelectorAll('.qty').forEach(q => q.addEventListener('click', e => { const n = e.target.dataset.n; if (n) setQty(n === 'max' ? n : +n); }));
   $('tabs').addEventListener('click', e => {
     const t = e.target.closest('button')?.dataset.tab; if (!t) return;
@@ -316,8 +321,8 @@
   let shopTab = SHOP[0].id;
   const openShop = () => {
     const tab = SHOP.find(x => x.id === shopTab), scroll = dlg.classList.contains('shop') ? dlg.scrollTop : 0;
-    open(`<div class="shophead"><h2>Boutique</h2><span class="purse num">${icon('gemme')}${fmt(S.gems)}</span><span class="purse blue num">${icon('diamant')}${fmt(S.blue)}</span><button class="x" data-a="close" aria-label="Fermer">×</button></div>
-      <div class="shoptabs" role="tablist">${SHOP.map(x => `<button role="tab" data-shop="${x.id}" aria-selected="${x.id === shopTab}">${x.name}</button>`).join('')}</div>${tab.view()}`, { ask: askRebirth });
+    open(`<div class="shoptop"><div class="shophead"><h2>Boutique</h2><span class="purse num">${icon('gemme')}${fmt(S.gems)}</span><span class="purse blue num">${icon('diamant')}${fmt(S.blue)}</span><button class="x" data-a="close" aria-label="Fermer">×</button></div>
+      <div class="shoptabs" role="tablist">${SHOP.map(x => `<button role="tab" data-shop="${x.id}" aria-selected="${x.id === shopTab}">${x.name}</button>`).join('')}</div></div>${tab.view()}`, { ask: askRebirth });
     dlg.classList.add('shop'); dlg.scrollTop = scroll;
     dlg.querySelectorAll('[data-mega]').forEach(b => View.preview(b.querySelector('canvas'), { ...Core.look(S), mega: Core.byId(C.megas, b.dataset.mega) }, true));
     dlg.querySelectorAll('.look').forEach(b => {
@@ -365,8 +370,8 @@
     // À récupérer d'abord, terminés à la fin
     const list = C.feats.map(f => Core.feat(S, f.id)).sort((a, b) => (b.done - a.done) || (a.over - b.over));
     const tabs = [['quetes', 'Quêtes et succès'], ['musee', 'Musée']];
-    open(`<div class="shophead"><h2>${questTab === 'musee' ? 'Musée' : 'Quêtes'}</h2><span class="purse num">${icon('gemme')}${fmt(S.gems)}</span><button class="x" data-a="close" aria-label="Fermer">×</button></div>
-      <div class="shoptabs" role="tablist">${tabs.map(([id, name]) => `<button role="tab" data-quest="${id}" aria-selected="${id === questTab}">${name}</button>`).join('')}</div>` + (questTab === 'musee' ? museum() : `
+    open(`<div class="shoptop"><div class="shophead"><h2>${questTab === 'musee' ? 'Musée' : 'Quêtes'}</h2><span class="purse num">${icon('gemme')}${fmt(S.gems)}</span><button class="x" data-a="close" aria-label="Fermer">×</button></div>
+      <div class="shoptabs" role="tablist">${tabs.map(([id, name]) => `<button role="tab" data-quest="${id}" aria-selected="${id === questTab}">${name}</button>`).join('')}</div></div>` + (questTab === 'musee' ? museum() : `
       <div class="quest${can ? ' ok' : ''}"><div><strong>Quête du jour</strong><p>${q.text}</p><span class="bar"><i style="transform:scaleX(${q.have / q.need})"></i></span></div>
         <button class="buy num" data-claim="daily" aria-disabled="${!can}">${q.claimed ? 'Fait' : icon('gemme') + '+' + C.daily.gems}</button>
         <small>${q.claimed ? 'Bravo !' : `${q.have} / ${q.need}.`} Nouvelle quête dans ${span(untilMidnight())}.</small></div>

@@ -7,7 +7,7 @@ const Core = (() => {
     v: 1, money: 0, earned: 0, blocks: 0, crits: 0, powersUsed: 0,
     up: Object.fromEntries(C.upgrades.map(u => [u.id, 0])),
     gen: Object.fromEntries(C.generators.map(g => [g.id, 0])),
-    stock: { dynamite: 1, frenesie: 0, ruee: 0 },
+    stock: { dynamite: 1, frenesie: 0 },
     active: {}, cool: {},          // secondes restantes
     seed: (Math.random() * 2 ** 31) | 0,
     top: 0, front: -1, rows: [],   // rows[0] est la ligne « top »
@@ -105,12 +105,12 @@ const Core = (() => {
   const boost = (s, id) => s.active[id] > 0 ? byId(C.events.list, id).mult : 1;
   const hitRate = s => rateAt(s.up.cadence, s) * (s.active.frenesie > 0 ? 3 : 1) * boost(s, 'eclair');
   const crit = s => critAt(s.up.chance);
-  const gain = s => tradeAt(s.up.negoce) * gainPerk(s) * (s.active.ruee > 0 ? 3 : 1) * boost(s, 'piece');
+  const gain = s => tradeAt(s.up.negoce) * gainPerk(s) * boost(s, 'piece');
   const chainMult = n => C.chain.steps.reduce((a, [k, m]) => n >= k ? m : a, 1);
   const mileMult = n => 2 ** C.milestones.filter(m => n >= m).length;
   const genRate = (s, g, n = s.gen[g.id]) => g.rate * n * mileMult(n) * gainPerk(s) * (1 + perk(s, 'usine'));
   const basePassive = s => C.generators.reduce((a, g) => a + genRate(s, g), 0);
-  const passive = s => basePassive(s) * (s.active.ruee > 0 ? 3 : 1) * boost(s, 'piece');
+  const passive = s => basePassive(s) * boost(s, 'piece');
 
   const depth = s => s.front + 1;
   const earn = (s, x) => { s.money += x; s.earned += x; return x; };
@@ -311,9 +311,9 @@ const Core = (() => {
   // --- Temps ---
   const tick = (s, dt) => {
     if (!(dt > 0)) return 0;
-    // Ruée (x3) et pièce (x2) ne comptent que pour leur durée restante, même si l'onglet dormait.
-    const rush = Math.min(dt, s.active.ruee || 0), coin = Math.min(dt, s.active.piece || 0);
-    const got = basePassive(s) * (dt + 2 * rush + coin + 2 * Math.min(rush, coin));
+    // La pièce (x2) ne compte que pour sa durée restante, même si l'onglet dormait.
+    const coin = Math.min(dt, s.active.piece || 0);
+    const got = basePassive(s) * (dt + coin);
     earn(s, got);
     s.time += dt;
     for (let r = Math.max(s.top, s.front - 1); r <= s.front + 1; r++) for (let c = 0; c < C.cols; c++) { // le magma découvert refroidit

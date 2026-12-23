@@ -25,7 +25,7 @@ const View = (() => {
   const poly = (pts, f) => { g.fillStyle = f; g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath(); g.fill(); };
 
   // Position : la dernière ligne creusée reste un peu au-dessus du milieu.
-  const camGoal = s => (s.front + 1) * S - H * .5;
+  const camGoal = s => (s.front + 1) * S - H * (innerWidth <= 640 ? .58 : .5); // plus bas sur téléphone, sous l'objectif
   const cellAt = (px, py) => ({ c: Math.floor((px - ox) / S), r: Math.floor((py + camY) / S) });
 
   const block = (s, r, c, x) => {
