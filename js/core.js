@@ -56,11 +56,12 @@ const Core = (() => {
     const x = cell(s, r, c);
     return !!x && x.hp <= 0;
   };
-  // On ne remonte jamais : seuls les blocs au niveau de la taupe (ligne « front ») ou plus bas s'attaquent.
-  // Comme rien n'est creusé sous cette ligne, la taupe a toujours un sol sous les pieds.
-  const lost = (s, r) => r < s.front;
+  // On ne remonte jamais. La taupe creuse à son niveau (ligne « front »), dessous, ou la case juste au-dessus de sa tête.
+  // Comme rien n'est creusé sous cette ligne, elle a toujours un sol sous les pieds.
+  const lost = (s, r) => r < s.front - 1;
+  const overhead = (s, r) => r === s.front - 1;
   const exposed = (s, r, c) => {
-    if (lost(s, r)) return false;
+    if (lost(s, r) || (overhead(s, r) && !isEmpty(s, r + 1, c))) return false; // au plafond, il faut être dessous
     const x = cell(s, r, c);
     return !!x && x.hp > 0 && (isEmpty(s, r - 1, c) || isEmpty(s, r + 1, c) || isEmpty(s, r, c - 1) || isEmpty(s, r, c + 1));
   };
@@ -155,7 +156,7 @@ const Core = (() => {
     s.cool[id] = p.cooldown;
     if (p.duration) s.active[id] = p.duration;
     if (id === 'dynamite') {
-      const { r, c } = at, level = s.front;
+      const { r, c } = at, level = s.front - 1;
       ev.push({ type: 'boom', r, c });
       for (let y = Math.max(r - 1, level); y <= r + 2; y++) for (let x = c - 1; x <= c + 1; x++) {
         const k = cell(s, y, x);
@@ -264,7 +265,7 @@ const Core = (() => {
   };
 
   const create = () => { const s = newState(); ensureRows(s); return s; };
-  return { C, byId, create, load, save, layer, layerIndex, isGate, rockValue, maxHp, cell, isEmpty, lost, exposed, damage, damageAt, hitRate, rateAt,
+  return { C, byId, create, load, save, layer, layerIndex, isGate, rockValue, maxHp, cell, isEmpty, lost, overhead, exposed, damage, damageAt, hitRate, rateAt,
     crit, critAt, tradeAt, gain, mileMult, genRate, passive, basePassive, depth, upgradeQuote, genQuote, buyUpgrade, buyGen, genVisible, hit,
     powerCost, canPower, usePower, tick, offline, shardsFor, shardMult, prestige, goal, checkGoal, rnd };
 })();

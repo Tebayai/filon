@@ -128,7 +128,10 @@
     if (e.button) return;
     Sound.unlock(); pointer = { id: e.pointerId, ...at(e) }; keyAim = null; acc = Math.max(acc, 1);
     const q = View.cellAt(pointer.x, pointer.y), x = Core.cell(S, q.r, q.c);
-    if (x && x.hp > 0 && Core.lost(S, q.r) && performance.now() - warned > 2500) { warned = performance.now(); toast('Trop tard', 'La taupe ne remonte jamais'); }
+    if (x && x.hp > 0 && performance.now() - warned > 2500) {
+      const tip = Core.lost(S, q.r) ? ['Trop tard', 'La taupe ne remonte jamais'] : Core.overhead(S, q.r) && !Core.exposed(S, q.r, q.c) ? ['Pas encore', 'Place d’abord la taupe juste dessous'] : null;
+      if (tip) { warned = performance.now(); toast(...tip); }
+    }
     try { cv.setPointerCapture(e.pointerId); } catch { /* pointeur déjà relâché */ }
   });
   cv.addEventListener('pointermove', e => { if (pointer?.id === e.pointerId) Object.assign(pointer, at(e)); });
@@ -152,20 +155,27 @@
     if (ARROWS[e.key]) {
       e.preventDefault();
       const from = keyAim || defaultAim(), [dr, dc] = ARROWS[e.key];
-      keyAim = { r: Math.max(S.front, 0, Math.min(S.front + 3, from.r + dr)), c: Math.max(0, Math.min(C.cols - 1, from.c + dc)) };
+      keyAim = { r: Math.max(S.front - 1, 0, Math.min(S.front + 3, from.r + dr)), c: Math.max(0, Math.min(C.cols - 1, from.c + dc)) };
     } else if (e.key === ' ') { e.preventDefault(); Sound.unlock(); keyDig = true; keyAim ??= defaultAim(); }
   });
   addEventListener('keyup', e => { if (e.key === ' ') keyDig = false; });
 
   const dig = dt => {
-    target = pointer ? solidUnder(View.cellAt(pointer.x, pointer.y)) : keyDig && keyAim ? solidUnder(keyAim) : null;
+    const over = pointer && View.cellAt(pointer.x, pointer.y);
+    if (pointer?.stay && (over.r !== pointer.stay.r || over.c !== pointer.stay.c)) pointer.stay = null;
+    target = pointer ? (pointer.stay ? null : solidUnder(over)) : keyDig && keyAim ? solidUnder(keyAim) : null;
     if (!target) { acc = Math.min(1, acc + dt * Core.hitRate(S)); return; }
     acc += dt * Core.hitRate(S);
     let n = 0;
     while (acc >= 1 && target && n++ < 8) {
       acc--;
+      const ceiling = Core.overhead(S, target.r);
       show(Core.hit(S, target.r, target.c));
-      if (!Core.exposed(S, target.r, target.c)) { if (keyDig && !pointer) keyAim = solidUnder(keyAim) || defaultAim(); break; }
+      if (!Core.exposed(S, target.r, target.c)) {
+        if (ceiling) { if (pointer) pointer.stay = target; keyDig = false; break; } // sans relâcher, on ne creuse pas aussitôt sous ses pieds
+        if (keyDig && !pointer) keyAim = solidUnder(keyAim) || defaultAim();
+        break;
+      }
     }
   };
 

@@ -3,7 +3,7 @@ const View = (() => {
   const C = CONFIG, cv = document.getElementById('cv'), g = cv.getContext('2d');
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   let W = 0, H = 0, S = 60, ox = 0, camY = null, shake = 0, swing = 0, clock = 0;
-  const mole = { x: 2.5, y: -1, dir: 1, vy: 0, from: -1 };
+  const mole = { x: 2.5, y: -1, dir: 1, vy: 0, from: -1, col: 2 }; // col : colonne visée, atteinte même si le bloc casse d'un coup
   let bits = [], texts = [];
 
   const resize = () => {
@@ -86,7 +86,7 @@ const View = (() => {
     g.fillStyle = '#6FBF73'; g.fillRect(0, y0 - S * .08, W, S * .1);
   };
 
-  const drawMole = (s, busy) => {
+  const drawMole = (s, busy, up) => {
     const x = ox + mole.x * S, y = (mole.y + 1) * S - camY, u = S / 100, a = busy ? Math.sin(swing) : -.3;
     const p = (cx, cy, rx, ry, f) => { g.fillStyle = f; g.beginPath(); g.ellipse(cx, cy, rx, ry, 0, 0, 7); g.fill(); };
     g.save(); g.translate(x, y); g.scale(u * mole.dir, u);
@@ -97,7 +97,7 @@ const View = (() => {
     p(9, -52, 6, 7, '#fff'); p(11, -51, 3, 4, '#2E2240');
     g.fillStyle = '#FFC531'; g.beginPath(); g.arc(1, -60, 28, Math.PI, 0); g.fill(); // casque
     box(-31, -63, 68, 7, 3.5, '#E09A12'); p(17, -74, 8, 8, '#fff');
-    g.translate(12, -26); g.rotate(a * .9 + .25);                     // bras et pioche
+    g.translate(12, -26); g.rotate(up ? a * .45 - .3 : a * .9 + .25);                   // bras et pioche
     box(-3, -44, 7, 56, 3, '#A9683B');
     g.strokeStyle = '#C9C6DA'; g.lineWidth = 9; g.lineCap = 'round'; g.beginPath(); g.moveTo(-20, -34); g.quadraticCurveTo(2, -54, 28, -32); g.stroke();
     p(1, 2, 9, 8, '#F0A1B4');
@@ -106,7 +106,8 @@ const View = (() => {
 
   // Case où la taupe pose les pieds : à côté de la cible au même niveau, sinon dessus. Sans cible, au fond du trou.
   const footing = (s, t) => {
-    const col = Math.floor(mole.x);
+    const col = mole.col;
+    if (t && Core.overhead(s, t.r)) return { r: s.front, c: t.c };
     if (t) {
       const spot = [[0, -1], [0, 1], [-1, 0]].map(([y, x]) => ({ r: t.r + y, c: t.c + x })).filter(q => Core.isEmpty(s, q.r, q.c))
         .sort((a, b) => (b.r - a.r) || Math.abs(a.c - col) - Math.abs(b.c - col))[0];
@@ -120,7 +121,7 @@ const View = (() => {
     return { r: s.front, c: best };
   };
   const place = (s, t, dt) => {
-    const f = footing(s, t), gx = f.c + .5;
+    const f = footing(s, t), gx = f.c + .5; mole.col = f.c;
     if (t && t.c !== f.c) mole.dir = Math.sign(t.c - f.c);
     mole.x += (gx - mole.x) * (1 - Math.exp(-dt * 16));
     if (f.r < mole.y) { mole.y += (f.r - mole.y) * (1 - Math.exp(-dt * 16)); mole.vy = 0; mole.from = mole.y; return; }
@@ -164,7 +165,7 @@ const View = (() => {
       const t = target || focus;
       g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.roundRect(ox + t.c * S + 2, t.r * S - camY + 2, S - 4, S - 4, S * .1); g.stroke();
     }
-    drawMole(s, busy);
+    drawMole(s, busy, !!target && Core.overhead(s, target.r));
     bits = bits.filter(b => (b.t -= dt) > 0);
     for (const b of bits) { b.x += b.vx * dt; b.y += b.vy * dt; b.vy += 26 * dt; const z = b.z * S * Math.min(1, b.t * 4); g.fillStyle = b.f; g.fillRect(ox + b.x * S - z / 2, b.y * S - camY - z / 2, z, z); }
     texts = texts.filter(t => (t.t -= dt) > 0);
@@ -189,5 +190,5 @@ const View = (() => {
     for (let i = 0; i < n && bits.length < 240; i++) bits.push({ x: c + .2 + Math.random() * .6, y: r + .2 + Math.random() * .6, vx: (Math.random() - .5) * 7 * p, vy: -Math.random() * 7 * p, z: .06 + Math.random() * .1, t: .35 + Math.random() * .35, f });
   };
   const text = (r, c, s, f = '#fff', z = 17, t = .7) => { if (texts.length > 40) texts.shift(); texts.push({ x: c + .5, y: r + .4, s, f, z, t, max: t }); };
-  return { draw, cellAt, burst, text, shake: v => { shake = Math.max(shake, v); }, reset: () => { camY = null; mole.x = 2.5; mole.y = -1; bits = []; texts = []; }, col: () => Math.floor(mole.x), mole: () => ({ ...mole }), home: s => { const f = footing(s, null); mole.x = f.c + .5; mole.y = f.r; mole.vy = 0; }, point: (r, c) => ({ x: ox + (c + .5) * S, y: (r + .5) * S - camY }) };
+  return { draw, cellAt, burst, text, shake: v => { shake = Math.max(shake, v); }, reset: () => { camY = null; mole.x = 2.5; mole.y = -1; mole.col = 2; bits = []; texts = []; }, col: () => mole.col, mole: () => ({ ...mole }), home: s => { const f = footing(s, null); mole.col = f.c; mole.x = f.c + .5; mole.y = f.r; mole.vy = 0; }, point: (r, c) => ({ x: ox + (c + .5) * S, y: (r + .5) * S - camY }) };
 })();
