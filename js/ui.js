@@ -108,7 +108,7 @@
     el.innerHTML = '<canvas></canvas><div><small></small><b></b><span></span></div>';
     el.querySelector('small').textContent = small; el.querySelector('b').textContent = title; el.querySelector('span').textContent = text;
     paint(el.querySelector('canvas'));
-    $('boosts').after(el); setTimeout(() => el.remove(), 6000);
+    $('toasts').prepend(el); setTimeout(() => el.remove(), 6000);
     View.flash(); View.shake(14); Sound.play('discover'); persist();
   };
 
@@ -155,7 +155,8 @@
   Events.onCatch(e => {
     Sound.unlock();
     const got = Core.catchEvent(S, e.id);
-    toast(`${e.name} !`, got.text || `+${fmt(got.amount)}`, true); show(got.ev); Sound.play('win'); View.shake(6); refresh();
+    if (!e.duration) toast(`${e.name} !`, `+${fmt(got.amount)}`, true); // un bonus à durée s'affiche en bas, à côté des pouvoirs
+    show(got.ev); Sound.play('win'); View.shake(6); refresh();
   });
 
   // --- Viser et creuser ---
@@ -249,8 +250,7 @@
     list.addEventListener('click', e => { const b = e.target.closest('.item[data-id]'); if (b && !(held && e.detail)) bought(b, buy(S, b.dataset.id, want)); held = false; });
   };
   buyList($('upList'), Core.buyUpgrade); buyList($('genList'), Core.buyGen);
-  const setQty = n => { want = n; document.querySelectorAll('.qty button').forEach(b => b.setAttribute('aria-pressed', b.dataset.n === String(n))); set($('qtyBtn').lastChild, n === 'max' ? 'Max' : 'x' + n); $('qtyBtn').setAttribute('aria-label', `Quantité par achat : ${n}. Appuie pour changer`); if (S) refresh(); };
-  $('qtyBtn').addEventListener('click', () => setQty({ 1: 10, 10: 'max', max: 1 }[want])); // sur téléphone, un seul bouton à côté des onglets
+  const setQty = n => { want = n; document.querySelectorAll('.qty button').forEach(b => b.setAttribute('aria-pressed', b.dataset.n === String(n))); if (S) refresh(); };
   document.querySelectorAll('.qty').forEach(q => q.addEventListener('click', e => { const n = e.target.dataset.n; if (n) setQty(n === 'max' ? n : +n); }));
   $('tabs').addEventListener('click', e => {
     const t = e.target.closest('button')?.dataset.tab; if (!t) return;

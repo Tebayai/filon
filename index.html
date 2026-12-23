@@ -20,13 +20,14 @@
     </header>
     <div id="goalRow"><div id="goal"><div class="fill"></div><span id="goalText"></span><b id="goalNum"></b></div>
       <button id="questBtn" aria-label="Quête du jour, succès et musée"><svg aria-hidden="true"><use href="#i-trophee"/></svg><i></i></button></div>
-    <div id="toasts" aria-live="polite"><div id="boosts" aria-live="off"></div></div>
+    <div id="toasts" aria-live="polite"></div>
+    <div id="boosts"></div>
     <div id="powers" role="group" aria-label="Pouvoirs"></div>
   </section>
   <nav id="tabs" role="tablist">
     <button role="tab" id="tab-up" data-tab="up" aria-controls="p-up" aria-selected="true">Améliorations<i></i></button>
     <button role="tab" id="tab-gen" data-tab="gen" aria-controls="p-gen" aria-selected="false">Générateurs<i></i></button>
-    <button id="qtyBtn"><small>Achat</small><b></b></button>
+    <div class="qty" role="group" aria-label="Quantité par achat"></div>
   </nav>
   <section class="panel on" id="p-up" aria-labelledby="h-up">
     <div class="head"><h2 id="h-up">Améliorations</h2><div class="qty" role="group" aria-label="Quantité par achat"></div></div>
