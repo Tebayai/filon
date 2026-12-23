@@ -1,0 +1,270 @@
+// Entrées, panneaux, sauvegarde et boucle principale.
+{
+  const C = CONFIG, $ = id => document.getElementById(id);
+  const icon = id => `<svg aria-hidden="true"><use href="#i-${id}"/></svg>`;
+  const SUFFIX = ['', 'k', 'M', 'Md', 'T', 'P', 'E', 'Z', 'Y'];
+  const fmt = n => {
+    if (n < 10 && n % 1 > .04) return n.toFixed(1).replace('.', ',');
+    if (n < 1000) return String(Math.floor(n + 1e-6));
+    let i = Math.floor(Math.log10(n) / 3), v = n / 1000 ** i;
+    if (v >= 999.5) { v /= 1000; i++; }
+    if (i >= SUFFIX.length) return n.toExponential(2).replace('.', ',');
+    return (v < 10 ? v.toFixed(2) : v < 100 ? v.toFixed(1) : v.toFixed(0)).replace('.', ',') + ' ' + SUFFIX[i];
+  };
+  const pct = n => `${Math.round(n * 100)} %`;
+  const span = s => s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.floor(s % 3600 / 60)} min` : s >= 60 ? `${Math.floor(s / 60)} min` : `${Math.floor(s)} s`;
+  const set = (el, v) => { if (el.textContent !== v) el.textContent = v; };
+
+  let S, want = 1, pointer = null, keyAim = null, keyDig = false, target = null, acc = 0, storageOk = true;
+
+  // --- Sauvegarde ---
+  const persist = () => { if (!S) return; S.lastSeen = Date.now(); try { localStorage.setItem(C.saveKey, Core.save(S)); storageOk = true; } catch { storageOk = false; } };
+  const toCode = () => btoa(Core.save(S));
+  const fromCode = t => Core.load(atob(t.trim()));
+
+  // --- Panneaux ---
+  const row = (id, name) => `<button class="item" data-id="${id}">${icon(id)}<span><strong><span>${name}</span><span class="lv num"></span></strong><span class="fx"></span></span><span class="buy"><em></em><span class="price num"></span><small></small></span></button>`;
+  $('upList').innerHTML = C.upgrades.map(u => row(u.id, u.name)).join('') +
+    `<button class="item pres" id="presBtn" hidden>${icon('eclat')}<span><strong>Nouveau filon</strong><span class="fx"></span></span><span class="buy">Voir</span></button><div class="lock" id="presLock"></div>`;
+  $('genList').innerHTML = C.generators.map(x => row(x.id, x.name).replace('</span></span><span class="buy">', '</span><span class="bar"><i></i></span></span><span class="buy">')).join('') + '<div class="lock" id="genLock"></div>';
+  $('powers').innerHTML = C.powers.map((p, i) => `<button class="pow" data-id="${p.id}" title="${p.desc} (touche ${i + 1})"><span class="cd"></span><span class="stock"></span>${icon(p.id)}<strong>${p.name}</strong><span class="cost num"></span></button>`).join('');
+  document.querySelectorAll('.qty').forEach(q => { q.innerHTML = [1, 10, 'max'].map(n => `<button data-n="${n}">${n === 'max' ? 'Max' : 'x' + n}</button>`).join(''); });
+  const parts = el => ({ el, lv: el.querySelector('.lv'), fx: el.querySelector('.fx'), price: el.querySelector('.price'), small: el.querySelector('small'), em: el.querySelector('em'), bar: el.querySelector('.bar i') });
+  const upRows = C.upgrades.map(u => ({ u, ...parts($('upList').querySelector(`[data-id=${u.id}]`)) }));
+  const genRows = C.generators.map(x => ({ x, ...parts($('genList').querySelector(`[data-id=${x.id}]`)) }));
+  const powEls = C.powers.map(p => { const el = $('powers').querySelector(`[data-id=${p.id}]`); return { p, el, cd: el.querySelector('.cd'), stock: el.querySelector('.stock'), cost: el.querySelector('.cost') }; });
+
+  const effect = {
+    pioche: n => fmt(Core.damageAt(S, n)), cadence: n => `${Core.rateAt(n).toFixed(1).replace('.', ',')}/s`,
+    chance: n => pct(Core.critAt(n)), negoce: n => `x${fmt(Core.tradeAt(n))}`,
+  };
+  const priceTag = (o, q) => {
+    const ok = q.n > 0 && S.money >= q.cost;
+    o.el.classList.toggle('ok', ok); o.el.setAttribute('aria-disabled', !ok);
+    set(o.price, q.n ? fmt(q.cost) : 'Max'); set(o.small, q.n > 1 ? `x${q.n}` : '');
+    o.em.style.transform = `scaleX(${q.n ? Math.min(1, S.money / q.cost) : 0})`;
+    return ok;
+  };
+  const refresh = () => {
+    set($('money'), fmt(S.money)); set($('persec'), `+${fmt(Core.passive(S))} / s`);
+    document.querySelector('.cash').classList.toggle('boost', S.active.ruee > 0);
+    set($('depth'), `${Core.depth(S)} m`); set($('layer'), Core.layer(S.front + 1).name);
+    const o = Core.goal(S), have = Math.min(o.have(S), o.need);
+    set($('goalText'), o.text); set($('goalNum'), `${have} / ${o.need}`);
+    document.querySelector('#goal .fill').style.transform = `scaleX(${have / o.need})`;
+
+    let any = false;
+    for (const r of upRows) {
+      const q = Core.upgradeQuote(S, r.u.id, want), n = S.up[r.u.id];
+      any = priceTag(r, q) || any;
+      set(r.lv, `Niv. ${n}`); set(r.fx, q.n ? `${effect[r.u.id](n)} → ${effect[r.u.id](n + q.n)}` : effect[r.u.id](n));
+    }
+    $('tab-up').classList.toggle('dot', any);
+    any = false; let next = null;
+    for (const r of genRows) {
+      const n = S.gen[r.x.id], vis = Core.genVisible(S, r.x);
+      r.el.hidden = !vis; r.el.style.display = vis ? '' : 'none';
+      if (!vis) { next ??= r.x; continue; }
+      const q = Core.genQuote(S, r.x.id, want);
+      any = priceTag(r, q) || any;
+      const to = C.milestones.find(m => m > n), from = [...C.milestones].reverse().find(m => m <= n) || 0;
+      set(r.lv, String(n));
+      set(r.fx, `+${fmt(n ? Core.genRate(S, r.x) : Core.genRate(S, r.x, 1))}/s${to && n ? `, x2 à ${to}` : ''}`);
+      r.bar.style.transform = `scaleX(${to ? (n - from) / (to - from) : 1})`;
+    }
+    $('tab-gen').classList.toggle('dot', any);
+    $('genLock').style.display = next ? '' : 'none';
+    if (next) set($('genLock'), `${next.name} : à découvrir à ${next.from} m`);
+    const sh = Core.shardsFor(Core.depth(S));
+    $('presBtn').style.display = sh ? '' : 'none'; $('presBtn').hidden = !sh; $('presLock').style.display = sh ? 'none' : '';
+    if (sh) set($('presBtn').querySelector('.fx'), `+${sh} éclats, soit +${sh * C.shardBonus * 100} %`);
+    else set($('presLock'), `Nouveau filon : bonus permanent à partir de ${C.prestigeDepth} m`);
+
+    for (const { p, el, cd, stock, cost } of powEls) {
+      const a = S.active[p.id] || 0, k = S.cool[p.id] || 0, ok = Core.canPower(S, p.id);
+      el.classList.toggle('ok', ok && !a); el.classList.toggle('on', a > 0); el.setAttribute('aria-disabled', !ok);
+      set(stock, S.stock[p.id] ? String(S.stock[p.id]) : '');
+      set(cost, a ? `${Math.ceil(a)} s` : k ? `${Math.ceil(k)} s` : S.stock[p.id] ? 'Gratuit' : fmt(Core.powerCost(S, p.id)));
+      cd.style.transform = `scaleY(${a ? 0 : k / p.cooldown})`;
+    }
+  };
+
+  // --- Messages ---
+  const toast = (title, sub, big) => {
+    const el = document.createElement('div'); el.className = 'toast' + (big ? ' big' : ''); el.textContent = title;
+    if (sub) { const s = document.createElement('small'); s.textContent = sub; el.append(s); }
+    $('toasts').append(el); while ($('toasts').children.length > 2) $('toasts').firstChild.remove();
+    setTimeout(() => el.remove(), big ? 2600 : 1900);
+  };
+
+  // --- Effets des événements du jeu ---
+  const show = ev => {
+    for (const e of ev) {
+      if (e.type === 'hit') {
+        View.burst(e.r, e.c, Core.layer(e.r).c, e.crit ? 7 : 2);
+        if (e.crit) { View.text(e.r, e.c, `${fmt(e.d)} !`, '#FF7A80', 20); View.shake(5); }
+        Sound.play(e.crit ? 'crit' : 'hit');
+      } else if (e.type === 'break') {
+        const o = Core.byId(C.ores, e.t), rich = o || e.t === 'coffre';
+        View.burst(e.r, e.c, Core.layer(e.r).c, 9); if (rich) View.burst(e.r, e.c, o ? o.c : '#FFC531', 12, 1.3);
+        View.text(e.r, e.c, `+${fmt(e.amount)}`, rich ? '#FFC531' : '#fff', rich ? 23 : 17, rich ? 1 : .7);
+        if (e.t === 'coffre') { toast('Coffre trouvé', `+${fmt(e.amount)}`); Sound.play('win'); } else Sound.play(o ? 'ore' : 'rock');
+      } else if (e.type === 'boom') { View.shake(16); for (let x = -1; x < 2; x++) for (let y = 0; y < 2; y++) View.burst(e.r + y, e.c + x, x ? '#FFC531' : '#F2545B', 12, 2); Sound.play('boom'); }
+      else if (e.type === 'layer') { toast(`${Core.layer(e.row).name} !`, `Prime : +${fmt(e.bonus)}`, true); View.shake(12); Sound.play('win'); persist(); }
+      else if (e.type === 'power') toast(`${Core.byId(C.powers, e.id).name} offerte`);
+    }
+  };
+
+  // --- Viser et creuser ---
+  const solidUnder = ({ r, c }) => { // doigt au-dessus du vide : on vise le bloc atteignable juste dessous
+    if (c < 0 || c >= C.cols) return null;
+    for (let y = r; y <= r + 3; y++) { if (Core.exposed(S, y, c)) return { r: y, c }; if (!Core.isEmpty(S, y, c)) return null; }
+    return null;
+  };
+  const cv = $('cv');
+  const at = e => { const b = cv.getBoundingClientRect(); return { x: e.clientX - b.left, y: e.clientY - b.top }; };
+  cv.addEventListener('pointerdown', e => {
+    if (e.button) return;
+    Sound.unlock(); pointer = { id: e.pointerId, ...at(e) }; keyAim = null; acc = Math.max(acc, 1);
+    try { cv.setPointerCapture(e.pointerId); } catch { /* pointeur déjà relâché */ }
+  });
+  cv.addEventListener('pointermove', e => { if (pointer?.id === e.pointerId) Object.assign(pointer, at(e)); });
+  for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) cv.addEventListener(n, e => { if (pointer?.id === e.pointerId) pointer = null; });
+  cv.addEventListener('contextmenu', e => e.preventDefault());
+  const release = () => { pointer = null; keyDig = false; };
+  addEventListener('blur', release);
+
+  const defaultAim = () => {
+    let best = null;
+    for (let r = S.front + 1; r >= S.top && !best; r--) for (const c of [2, 3, 1, 4, 0, 5]) if (Core.exposed(S, r, c)) { best = { r, c }; break; }
+    return best;
+  };
+  const ARROWS = { ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0] };
+  addEventListener('keydown', e => {
+    if ($('dlg').open || e.ctrlKey || e.metaKey || e.altKey) return;
+    const i = ['1', '2', '3'].indexOf(e.key);
+    if (i >= 0) { if (!e.repeat) firePower(C.powers[i].id); return; }
+    if (document.activeElement !== cv && document.activeElement !== document.body) return;
+    if (ARROWS[e.key]) {
+      e.preventDefault();
+      const from = keyAim || defaultAim(), [dr, dc] = ARROWS[e.key];
+      keyAim = { r: Math.max(S.front - 2, S.top, 0, Math.min(S.front + 3, from.r + dr)), c: Math.max(0, Math.min(C.cols - 1, from.c + dc)) };
+    } else if (e.key === ' ') { e.preventDefault(); Sound.unlock(); keyDig = true; keyAim ??= defaultAim(); }
+  });
+  addEventListener('keyup', e => { if (e.key === ' ') keyDig = false; });
+
+  const dig = dt => {
+    target = pointer ? solidUnder(View.cellAt(pointer.x, pointer.y)) : keyDig && keyAim ? solidUnder(keyAim) : null;
+    if (!target) { acc = Math.min(1, acc + dt * Core.hitRate(S)); return; }
+    acc += dt * Core.hitRate(S);
+    let n = 0;
+    while (acc >= 1 && target && n++ < 8) {
+      acc--;
+      show(Core.hit(S, target.r, target.c));
+      if (!Core.exposed(S, target.r, target.c)) { if (keyDig && !pointer) keyAim = solidUnder(keyAim) || defaultAim(); break; }
+    }
+  };
+
+  const firePower = id => {
+    Sound.unlock();
+    const aim = target || defaultAim() || { r: S.front + 1, c: 2 };
+    const ev = Core.usePower(S, id, aim);
+    if (!ev) return;
+    Sound.play('power'); show(ev); refresh();
+  };
+  $('powers').addEventListener('click', e => { const b = e.target.closest('.pow'); if (b) firePower(b.dataset.id); });
+  const bought = (el, n) => { if (!n) return; Sound.unlock(); Sound.play('buy'); el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); refresh(); };
+  // Maintenir un bouton d'achat répète l'achat.
+  const buyList = (list, buy) => {
+    let timer = null, held = false;
+    const stop = () => { clearTimeout(timer); timer = null; };
+    list.addEventListener('pointerdown', e => {
+      const b = e.target.closest('.item[data-id]'); if (!b || e.button) return; held = false; stop();
+      const again = () => { held = true; bought(b, buy(S, b.dataset.id, want)); timer = setTimeout(again, 110); };
+      timer = setTimeout(again, 420);
+    });
+    for (const n of ['pointerup', 'pointercancel', 'pointerleave', 'scroll']) list.addEventListener(n, stop);
+    addEventListener('blur', stop);
+    list.addEventListener('click', e => { const b = e.target.closest('.item[data-id]'); if (b && !(held && e.detail)) bought(b, buy(S, b.dataset.id, want)); held = false; });
+  };
+  buyList($('upList'), Core.buyUpgrade); buyList($('genList'), Core.buyGen);
+  const setQty = n => { want = n; document.querySelectorAll('.qty button').forEach(b => b.setAttribute('aria-pressed', b.dataset.n === String(n))); if (S) refresh(); };
+  document.querySelectorAll('.qty').forEach(q => q.addEventListener('click', e => { const n = e.target.dataset.n; if (n) setQty(n === 'max' ? n : +n); }));
+  $('tabs').addEventListener('click', e => {
+    const t = e.target.closest('button')?.dataset.tab; if (!t) return;
+    for (const k of ['up', 'gen']) { $('p-' + k).classList.toggle('on', k === t); $('tab-' + k).setAttribute('aria-selected', k === t); }
+  });
+
+  // --- Fenêtres ---
+  const dlg = $('dlg');
+  const open = (html, on = {}) => {
+    release(); dlg.innerHTML = html; if (!dlg.open) dlg.showModal();
+    dlg.onclick = e => { if (e.target === dlg) return dlg.close(); const a = e.target.closest('[data-a]')?.dataset.a; if (a === 'close') dlg.close(); else if (a) on[a]?.(); };
+  };
+  const swap = s => { S = s; View.reset(); View.home(S); keyAim = null; target = null; Sound.set(S.sound); persist(); refresh(); };
+  const menu = () => open(`<h2>Filon</h2>
+    <dl><dt>Record</dt><dd>${S.best} m</dd><dt>Blocs cassés</dt><dd>${fmt(S.blocks)}</dd><dt>Argent gagné</dt><dd>${fmt(S.earned)}</dd><dt>Éclats</dt><dd>${S.shards} (+${Math.round(S.shards * C.shardBonus * 100)} %)</dd><dt>Temps de jeu</dt><dd>${span(S.time)}</dd></dl>
+    <p>${storageOk ? 'La partie s’enregistre toute seule dans ce navigateur.' : 'Ce navigateur bloque l’enregistrement. Copie ton code avant de fermer.'}</p>
+    <div class="row"><button class="btn main" data-a="close">Continuer</button><button class="btn" data-a="snd">Son : ${S.sound ? 'activé' : 'coupé'}</button><button class="btn" data-a="code">Copier ou charger une partie</button><button class="btn bad" data-a="wipe">Tout effacer</button></div>`,
+    { snd: () => { S.sound = !S.sound; Sound.set(S.sound); persist(); menu(); }, code: codes, wipe });
+  const codes = () => {
+    open(`<h2>Code de partie</h2><p>Copie ce code pour garder ta partie ou la reprendre sur un autre appareil. Pour en charger une, colle son code à la place.</p>
+      <textarea id="code" aria-label="Code de partie" spellcheck="false"></textarea><p id="msg" role="status"></p>
+      <div class="row"><button class="btn main" data-a="copy">Copier le code</button><button class="btn" data-a="load">Charger le code collé</button><button class="btn" data-a="back">Retour</button></div>`, {
+      back: menu,
+      copy: () => { const c = toCode(); $('code').value = c; $('code').select(); (navigator.clipboard?.writeText(c) ?? Promise.reject()).then(() => set($('msg'), 'Code copié.'), () => set($('msg'), 'Copie refusée : le code est sélectionné, copie-le à la main.')); },
+      load: () => { let s; try { s = fromCode($('code').value); } catch { return set($('msg'), 'Ce code n’est pas valide. Ta partie actuelle est intacte.'); } swap(s); dlg.close(); toast('Partie chargée'); },
+    });
+    $('code').value = toCode();
+  };
+  const wipe = () => open('<h2>Tout effacer ?</h2><p>La partie, le record et les éclats seront perdus. Rien ne permet de les récupérer sans code de partie.</p><div class="row"><button class="btn main" data-a="back">Garder ma partie</button><button class="btn bad" data-a="yes">Effacer</button></div>',
+    { back: menu, yes: () => { swap(Core.create()); dlg.close(); } });
+  $('menuBtn').addEventListener('click', menu);
+  $('presBtn').addEventListener('click', () => {
+    const n = Core.shardsFor(Core.depth(S)); if (!n) return;
+    open(`<h2>Ouvrir un nouveau filon</h2><div class="hero">${icon('eclat')}+${n} éclats</div><p>Chaque éclat augmente pour toujours ta force et tous tes gains de ${C.shardBonus * 100} %. Tu repars de la surface sans argent, améliorations ni générateurs. Descendre plus profond avant de partir rapporte davantage.</p>
+      <div class="row"><button class="btn main" data-a="go">Repartir de la surface</button><button class="btn" data-a="close">Continuer à descendre</button></div>`,
+      { go: () => { const s = Core.prestige(S); if (s) { swap(s); dlg.close(); toast('Nouveau filon', `+${n} éclats`, true); Sound.play('win'); } } });
+  });
+
+  const welcome = away => {
+    if (away.away < C.offlineMinSeconds || away.amount < 1) return;
+    open(`<h2>Bon retour !</h2><p>Tes générateurs ont travaillé pendant ${span(Math.min(away.away, C.offlineHours * 3600))}.</p><div class="hero">${icon('coin')}+${fmt(away.amount)}</div><div class="row"><button class="btn main" data-a="close">Continuer à creuser</button></div>`);
+  };
+
+  // --- Boucle ---
+  let last = 0, ui = 0, saveIn = 10;
+  const frame = now => {
+    const dt = Math.min(1, Math.max(0, (now - last) / 1000)); last = now;
+    Core.tick(S, dt); if (!dlg.open) dig(Math.min(dt, .1));
+    if ((ui += dt) > .1) {
+      ui = 0;
+      const done = Core.checkGoal(S); if (done) { toast('Objectif atteint', `+${fmt(done.reward)}`); Sound.play('win'); }
+      refresh();
+    }
+    if ((saveIn -= dt) < 0) { saveIn = 10; persist(); }
+    View.draw(S, dt, { target, busy: !!target, focus: keyAim, hint: S.blocks < 1 && !pointer ? { r: 0, c: 3 } : null });
+    requestAnimationFrame(frame);
+  };
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { release(); persist(); return; }
+    welcome(Core.offline(S, Date.now())); last = performance.now(); refresh(); // l'onglet caché ne tourne pas : on rattrape ici
+  });
+  addEventListener('pagehide', persist);
+
+  const start = kept => {
+    let s = null;
+    for (const read of [() => kept?.save, () => localStorage.getItem(C.saveKey)]) {
+      if (s) break;
+      try { const t = read(); if (t) s = Core.load(t); } catch { /* sauvegarde absente ou illisible */ }
+    }
+    S = s || Core.create();
+    const away = Core.offline(S, Date.now());
+    View.home(S); Sound.set(S.sound); setQty(1); persist(); welcome(away);
+    last = performance.now(); requestAnimationFrame(frame);
+    if (location.hash === '#test') window.__filon = { get S() { return S; }, View, Core, swap }; // pour les tests automatiques
+  };
+  const hot = window.claude?.hot; // rechargement à chaud quand le jeu est hébergé sur claude.ai
+  hot?.snapshot?.(() => ({ save: Core.save(S) }));
+  if (hot?.ready) hot.ready(start); else start(hot?.data ?? {});
+}

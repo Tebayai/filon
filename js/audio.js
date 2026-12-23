@@ -1,0 +1,40 @@
+// Petits sons synthétisés, sans fichier.
+const Sound = (() => {
+  let ctx, noise, on = true, last = 0;
+  const unlock = () => {
+    try {
+      ctx ??= new (window.AudioContext || window.webkitAudioContext)();
+      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+      if (!noise) { noise = ctx.createBuffer(1, 6000, ctx.sampleRate); noise.getChannelData(0).forEach((_, i, a) => a[i] = Math.random() * 2 - 1); }
+    } catch { ctx = null; }
+  };
+  const env = (t, vol, len) => { const g = ctx.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0001, t + len); g.connect(ctx.destination); return g; };
+  const tone = (f, f2, len, vol, type = 'square', at = 0) => {
+    const t = ctx.currentTime + at, o = ctx.createOscillator();
+    o.type = type; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f2, t + len);
+    o.connect(env(t, vol, len)); o.start(t); o.stop(t + len);
+  };
+  const puff = (freq, len, vol) => {
+    const t = ctx.currentTime, s = ctx.createBufferSource(), f = ctx.createBiquadFilter();
+    s.buffer = noise; s.loop = true; f.type = 'lowpass'; f.frequency.value = freq;
+    s.connect(f); f.connect(env(t, vol, len)); s.start(t); s.stop(t + len);
+  };
+  const fx = {
+    hit: () => puff(900 + Math.random() * 500, .06, .16),
+    crit: () => { puff(2500, .09, .2); tone(330, 160, .09, .05); },
+    rock: () => puff(500, .14, .28),
+    ore: () => { puff(700, .1, .2); tone(660, 880, .1, .05, 'triangle'); tone(990, 1320, .14, .05, 'triangle', .06); },
+    buy: () => tone(440, 740, .09, .05, 'triangle'),
+    boom: () => { puff(260, .5, .7); tone(110, 35, .4, .16, 'sine'); },
+    power: () => tone(300, 900, .22, .05, 'sawtooth'),
+    win: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, f, .16, .06, 'triangle', i * .08)),
+  };
+  return {
+    unlock, set: v => { on = v; },
+    play: n => {
+      if (!on || !ctx || ctx.state !== 'running') return;
+      if (n === 'hit') { if (ctx.currentTime - last < .07) return; last = ctx.currentTime; }
+      fx[n]();
+    },
+  };
+})();
