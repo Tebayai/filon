@@ -16,7 +16,7 @@
   const app = window.Capacitor?.Plugins?.App; // seulement dans l'application Android
   const set = (el, v) => { if (el.textContent !== v) el.textContent = v; };
 
-  let S, want = 1, pointer = null, keyAim = null, keyDig = false, target = null, acc = 0, storageOk = true;
+  let S, want = 1, pointer = null, keyAim = null, keyDig = false, target = null, acc = 0, idle = 0, robot = false, storageOk = true;
 
   // --- Sauvegarde ---
   const persist = () => { if (!S) return; S.lastSeen = Date.now(); try { localStorage.setItem(C.saveKey, Core.save(S)); storageOk = true; } catch { storageOk = false; } };
@@ -28,7 +28,8 @@
   $('upList').innerHTML = C.upgrades.map(u => row(u.id, u.name)).join('') +
     `<button class="item pres" id="presBtn">${icon('boutique')}<span><strong>Boutique</strong><span class="fx"></span></span><span class="buy">Voir</span></button>`;
   $('genList').innerHTML = C.generators.map(x => row(x.id, x.name).replace('</span></span><span class="buy">', '</span><span class="bar"><i></i></span></span><span class="buy">')).join('') + '<div class="lock" id="genLock"></div>';
-  $('powers').innerHTML = C.powers.map((p, i) => `<button class="pow" data-id="${p.id}" title="${p.desc} (touche ${i + 1})"><span class="cd"></span><span class="stock"></span>${icon(p.id)}<strong>${p.name}</strong><span class="cost num"></span></button>`).join('');
+  $('powers').innerHTML = C.powers.map((p, i) => `<button class="pow" data-id="${p.id}" title="${p.desc} (touche ${i + 1})"><span class="cd"></span><span class="stock"></span>${icon(p.id)}<strong>${p.name}</strong><span class="cost num"></span></button>`).join('') +
+    `<button class="pow" id="autoBtn" title="La taupe creuse seule quand tu ne joues pas (touche 3)" hidden>${icon('auto')}<strong>Auto</strong><span class="cost"></span></button>`;
   document.querySelectorAll('.qty').forEach(q => { q.innerHTML = [1, 10, 'max'].map(n => `<button data-n="${n}">${n === 'max' ? 'Max' : 'x' + n}</button>`).join(''); });
   const parts = el => ({ el, lv: el.querySelector('.lv'), fx: el.querySelector('.fx'), price: el.querySelector('.price'), small: el.querySelector('small'), em: el.querySelector('em'), bar: el.querySelector('.bar i') });
   const upRows = C.upgrades.map(u => ({ u, ...parts($('upList').querySelector(`[data-id=${u.id}]`)) }));
@@ -56,6 +57,9 @@
     const o = Core.goal(S), have = Math.min(o.have(S), o.need);
     set($('goalText'), o.text); set($('goalNum'), `${have} / ${o.need}`);
     document.querySelector('#goal .fill').style.transform = `scaleX(${have / o.need})`;
+
+    const auto = $('autoBtn'); auto.hidden = !S.perks.auto; $('powers').classList.toggle('three', !auto.hidden);
+    auto.classList.toggle('on', S.auto); auto.setAttribute('aria-pressed', S.auto); auto.setAttribute('aria-label', 'Minage auto'); set(auto.lastChild, S.auto ? 'Activé' : 'Coupé');
 
     let any = false;
     for (const r of upRows) {
@@ -197,11 +201,12 @@
   const ARROWS = { ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0] };
   addEventListener('keydown', e => {
     if ($('dlg').open || e.ctrlKey || e.metaKey || e.altKey) return;
-    const i = ['1', '2', '3'].indexOf(e.key);
+    const i = ['1', '2'].indexOf(e.key);
     if (i >= 0) { if (!e.repeat) firePower(C.powers[i].id); return; }
+    if (e.key === '3') { if (!e.repeat) toggleAuto(); return; }
     if (document.activeElement !== cv && document.activeElement !== document.body) return;
     if (ARROWS[e.key]) {
-      e.preventDefault();
+      e.preventDefault(); idle = 0;
       const from = keyAim || defaultAim(), [dr, dc] = ARROWS[e.key];
       keyAim = { r: Math.max(S.front - 1, 0, Math.min(S.front + 3, from.r + dr)), c: Math.max(0, Math.min(C.cols - 1, from.c + dc)) };
     } else if (e.key === ' ') { e.preventDefault(); Sound.unlock(); keyDig = true; keyAim ??= defaultAim(); }
@@ -211,14 +216,19 @@
   const dig = dt => {
     const over = pointer && View.cellAt(pointer.x, pointer.y);
     if (pointer?.stay && (over.r !== pointer.stay.r || over.c !== pointer.stay.c)) pointer.stay = null;
-    target = pointer ? (pointer.stay ? null : solidUnder(over)) : keyDig && keyAim ? solidUnder(keyAim) : null;
-    if (!target) { acc = Math.min(1, acc + dt * Core.hitRate(S)); return; }
-    acc += dt * Core.hitRate(S);
+    const was = robot && target;
+    idle = pointer || keyDig ? 0 : idle + dt;
+    robot = S.auto && S.perks.auto > 0 && idle > C.auto.idle;
+    if (robot) { keyAim = null; target = was && Core.exposed(S, was.r, was.c) ? was : defaultAim(); }
+    else target = pointer ? (pointer.stay ? null : solidUnder(over)) : keyDig && keyAim ? solidUnder(keyAim) : null;
+    const rate = Core.hitRate(S) * (robot ? Core.autoShare(S) : 1);
+    if (!target) { acc = Math.min(1, acc + dt * rate); return; }
+    acc += dt * rate;
     let n = 0;
     while (acc >= 1 && target && n++ < 8) {
       acc--;
       const ceiling = Core.overhead(S, target.r);
-      show(Core.hit(S, target.r, target.c));
+      show(Core.hit(S, target.r, target.c, robot));
       if (!Core.exposed(S, target.r, target.c)) {
         if (ceiling) { if (pointer) pointer.stay = target; keyDig = false; break; } // sans relâcher, on ne creuse pas aussitôt sous ses pieds
         if (keyDig && !pointer) keyAim = solidUnder(keyAim) || defaultAim();
@@ -234,7 +244,13 @@
     if (!ev) return;
     Sound.play('power'); show(ev); refresh();
   };
+  const toggleAuto = () => {
+    if (!S.perks.auto) return;
+    S.auto = !S.auto; idle = C.auto.idle; Sound.unlock(); persist(); refresh();
+    toast(S.auto ? 'Minage auto activé' : 'Minage auto coupé');
+  };
   $('powers').addEventListener('click', e => { const b = e.target.closest('.pow'); if (!b) return;
+    if (b === $('autoBtn')) return toggleAuto();
     const p = Core.byId(C.powers, b.dataset.id);
     if (Core.canPower(S, p.id)) firePower(p.id);
     else if (!(S.cool[p.id] > 0 || S.active[p.id] > 0)) toast(p.name, `Il te faut ${fmt(Core.powerCost(S, p.id))} pièces`); // sur téléphone, le prix n'est pas affiché
@@ -292,12 +308,12 @@
   $('menuBtn').addEventListener('click', menu);
 
   // --- Boutique ---
-  const perkText = (p, n) => p.id === 'depart' ? `+${n * p.step} ${p.text}` : `+${Math.round(n * p.step * 100)} % ${p.text}`;
+  const perkText = (p, n) => p.id === 'auto' ? `${Math.round(Core.autoShare(S, n) * 100)} % ${p.text}` : p.id === 'depart' ? `+${n * p.step} ${p.text}` : `+${Math.round(n * p.step * 100)} % ${p.text}`;
   const gemShop = () => {
     const d = Core.depth(S), n = Core.gemsFor(d), from = Math.min(1, d / C.rebirth.depth);
     return (n
       ? `<div class="rebirth"><strong>Rebirth : +${fmt(n)} gemmes</strong><p>Tu en es à ${d} m. Prochaine gemme à ${Core.nextGem(d)} m.</p><button class="btn pink" data-a="ask">Faire un rebirth</button></div>`
-      : `<div class="rebirth"><strong>Rebirth à ${C.rebirth.depth} m</strong><p>Repars de la surface et gagne des gemmes roses pour acheter des bonus qui restent pour toujours.</p><span class="bar"><i style="transform:scaleX(${from})"></i></span></div>`) +
+      : `<div class="rebirth"><strong>Rebirth à ${C.rebirth.depth} m</strong><p>Repars de la surface et gagne des gemmes roses pour acheter des bonus qui restent pour toujours, comme le minage auto.</p><span class="bar"><i style="transform:scaleX(${from})"></i></span></div>`) +
       `<div class="perks">${C.perks.map(p => {
         const lv = S.perks[p.id], cost = Core.perkCost(S, p.id), ok = cost !== null && cost <= S.gems;
         const fx = cost === null ? perkText(p, lv) : lv ? `${perkText(p, lv).split(' ' + p.text)[0]} → ${perkText(p, lv + 1)}` : perkText(p, 1);
@@ -471,7 +487,7 @@
       refresh();
     }
     if ((saveIn -= dt) < 0) { saveIn = 10; persist(); }
-    View.draw(S, dt, { target, busy: !!target, focus: keyAim, hint: S.blocks < 1 && !pointer ? { r: 0, c: 3 } : null });
+    View.draw(S, dt, { target, busy: !!target, pace: robot ? Core.autoShare(S) : 1, focus: keyAim, hint: S.blocks < 1 && !pointer ? { r: 0, c: 3 } : null });
     requestAnimationFrame(frame);
   };
   document.addEventListener('visibilitychange', () => {

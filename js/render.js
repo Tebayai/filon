@@ -383,9 +383,9 @@ const View = (() => {
     }
   };
 
-  const draw = (s, dt, { target, busy, hint, focus }) => {
+  const draw = (s, dt, { target, busy, pace = 1, hint, focus }) => {
     clock += dt;
-    if (busy) swing += dt * Math.min(12, Core.hitRate(s)) * 6.28;
+    if (busy) swing += dt * Math.min(12, Core.hitRate(s) * pace) * 6.28;
     const goal = camGoal(s);
     camY = camY === null || calm.matches ? goal : camY + (goal - camY) * (1 - Math.exp(-dt * 7));
     place(s, target, dt);

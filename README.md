@@ -6,7 +6,7 @@ Un jeu de minage pour navigateur et Android. On reste appuyé sur un bloc, une t
 
 Aucune installation : ouvrir `index.html` dans un navigateur.
 
-Au clavier : flèches pour viser, espace pour creuser, `1` `2` `3` pour les pouvoirs.
+Au clavier : flèches pour viser, espace pour creuser, `1` `2` pour les pouvoirs, `3` pour le minage auto.
 
 ## Organisation du code
 

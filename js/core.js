@@ -15,7 +15,7 @@ const Core = (() => {
     stats: { dug: 0, ores: 0, chests: 0, specials: 0, caught: 0, gens: 0, days: 0, bestChain: 0 }, feats: Object.fromEntries(C.feats.map(f => [f.id, 0])), quest: null,
     blue: 0, own: { skins: { base: true }, picks: { base: true } }, wear: { skins: 'base', picks: 'base' },
     chain: 0, slip: 0, bones: Object.fromEntries(C.fossils.list.map(f => [f.id, Array(C.fossils.parts).fill(false)])), megas: {}, mega: null,
-    pets: {}, pet: null, egg: null, ended: 0, time: 0, lastSeen: Date.now(), sound: true,
+    pets: {}, pet: null, egg: null, ended: 0, time: 0, lastSeen: Date.now(), sound: true, auto: true,
   });
 
   // Hasard reproductible par case
@@ -35,7 +35,8 @@ const Core = (() => {
   const isGate = row => (row + 1) % C.layerSize === 0;
   const isHeart = row => row === C.heart.depth - 1;
   // Les premiers mètres sont plus tendres pour que le premier achat arrive vite.
-  const rockHp = row => C.rock.hp * C.rock.hpGrowth ** Math.min(row, C.rock.deep) * C.rock.deepGrowth ** Math.max(0, row - C.rock.deep) * Math.min(1, C.rock.softStart + row * 0.08);
+  const ease = row => { const { from, to, cut } = C.rock.ease, t = (row - from) / (to - from); return t > 0 && t < 1 ? 1 - cut * Math.sin(Math.PI * t) : 1; };
+  const rockHp = row => C.rock.hp * C.rock.hpGrowth ** Math.min(row, C.rock.deep) * C.rock.deepGrowth ** Math.max(0, row - C.rock.deep) * Math.min(1, C.rock.softStart + row * 0.08) * ease(row);
   const rockValue = row => C.rock.value * C.rock.valueGrowth ** Math.max(0, row);
   const maxHp = (row, type) => rockHp(row) * (isGate(row) ? C.rock.gateHp : 1) * (isHeart(row) ? C.heart.hp : 1) * (type === 'roche' ? 1 : type === 'fossile' ? C.fossils.hp : type === 'oeuf' ? C.pets.hp : byId(C.specials, type)?.hp ?? C.oreHp);
 
@@ -256,14 +257,14 @@ const Core = (() => {
     s.stock[p.id] = Math.min(9, s.stock[p.id] + 1);
     ev.push({ type: 'power', id: p.id });
   };
-  const hit = (s, r, c) => {
+  const hit = (s, r, c, auto = false) => { // auto : coup du minage automatique, sans effet sur la chaîne
     const ev = [];
     if (!exposed(s, r, c)) return ev;
     const isCrit = Math.random() < crit(s), d = damage(s) * (isCrit ? C.critMult : 1), fx = byId(C.megas, s.mega)?.fx || [];
     if (isCrit) s.crits++;
     const zone = area(s, r, c), others = zone.filter(([y, z]) => y !== r || z !== c), id = `${r},${c}`;
     if (s.mega) for (const [y, z] of zone) { const k = cell(s, y, z); if (k) k.zone = k.hp > 0 ? id : null; }
-    strike(s, r, c, d, isCrit, fx, true, ev);
+    strike(s, r, c, d, isCrit, fx, !auto, ev);
     for (const [y, z] of others) if (cell(s, y, z)?.hp > 0) strike(s, y, z, d, false, fx, false, ev);
     if (s.mega && zone.some(([y, z]) => cell(s, y, z)?.hp <= 0 && cell(s, y, z).zone === id)) collapse(s, id, ev);
     if (fx.includes('foudre') && Math.random() < C.fx.boltChance) bolt(s, r, c, ev);
@@ -291,7 +292,7 @@ const Core = (() => {
       const x = cell(s, y, z);
       if (!x || x.zone !== id) continue;
       x.zone = null;
-      if (x.hp > 0 && (!isGate(y) || y === r)) finish(s, y, z, z === c && y === r, ev);
+      if (x.hp > 0 && (!isGate(y) || y === r)) finish(s, y, z, z === c && y === r && !!x.aim, ev);
     }
   };
   // Éclair : un minerai voisin de préférence, sinon une roche. Jamais plus bas que la ligne sous la taupe.
@@ -378,6 +379,8 @@ const Core = (() => {
   const R = C.rebirth;
   const gemsFor = d => d < R.depth ? 0 : Math.floor(R.gems * ((d - R.from) / 25) ** R.power + 1e-9);
   const nextGem = d => { let n = Math.max(d + 1, R.depth); while (gemsFor(n) <= gemsFor(d)) n++; return n; }; // profondeur de la prochaine gemme
+  // Part de la cadence donnée par le minage auto, 0 tant qu'il n'est pas acheté
+  const autoShare = (s, n = s.perks.auto) => n ? C.auto.base + n * byId(C.perks, 'auto').step : 0;
   const perkCost = (s, id) => { const p = byId(C.perks, id); return s.perks[id] >= p.max ? null : p.cost * (s.perks[id] + 1); };
   const buyPerk = (s, id) => {
     const cost = perkCost(s, id);
@@ -410,7 +413,7 @@ const Core = (() => {
   const look = s => ({ skin: byId(C.skins, s.wear.skins), pick: byId(C.picks, s.wear.picks) });
   // Ce qui survit à un rebirth
   const KEEP = ['gems', 'perks', 'blue', 'bonusIn', 'own', 'wear', 'megas', 'mega', 'bones', 'pets', 'pet', 'egg', 'ended', 'runs', 'best', 'seen', 'stats', 'feats', 'quest', 'goal',
-    'sound', 'time', 'blocks', 'crits', 'powersUsed', 'earned'];
+    'sound', 'auto', 'time', 'blocks', 'crits', 'powersUsed', 'earned'];
   const rebirth = s => {
     const n = gemsFor(depth(s));
     if (!n) return null;
@@ -495,7 +498,7 @@ const Core = (() => {
     const num = (x, def, max = 1e300) => Number.isFinite(x) && x >= 0 ? Math.min(x, max) : def;
     for (const k of ['money', 'earned', 'time']) s[k] = num(d[k], 0);
     for (const k of ['blocks', 'crits', 'powersUsed', 'runs', 'best', 'goal', 'top']) s[k] = Math.floor(num(d[k], 0, 1e9));
-    s.lastSeen = num(d.lastSeen, Date.now()); s.sound = d.sound !== false;
+    s.lastSeen = num(d.lastSeen, Date.now()); s.sound = d.sound !== false; s.auto = d.auto !== false;
     if (Number.isInteger(d.seed)) s.seed = d.seed | 0;
     if (Number.isInteger(d.front)) s.front = Math.max(-1, Math.min(d.front, 5000));
     // Avant la boutique, le rebirth donnait des « éclats » : ils deviennent des gemmes à dépenser.
@@ -547,6 +550,6 @@ const Core = (() => {
   const create = () => { const s = newState(); ensureRows(s); return s; };
   return { C, byId, create, load, save, layer, layerIndex, isGate, rockValue, maxHp, cell, isEmpty, lost, overhead, exposed, damage, damageAt, hitRate, rateAt,
     crit, critAt, tradeAt, gain, mileMult, genRate, passive, basePassive, depth, upgradeQuote, genQuote, buyUpgrade, buyGen, genVisible, hit,
-    powerCost, canPower, usePower, catchEvent, tick, offline, gemsFor, perkCost, buyPerk, nextGem, buyBlue, wear, wearMega, area, burn, chainMult, complete, skeletons, look, isHeart, eggWanted, slack, wearPet, rebirth, goal, checkGoal, daily, questInfo, claimQuest, feat, claimFeat, rewards, heat, unseen, discover, rnd };
+    powerCost, canPower, usePower, catchEvent, tick, offline, gemsFor, autoShare, perkCost, buyPerk, nextGem, buyBlue, wear, wearMega, area, burn, chainMult, complete, skeletons, look, isHeart, eggWanted, slack, wearPet, rebirth, goal, checkGoal, daily, questInfo, claimQuest, feat, claimFeat, rewards, heat, unseen, discover, rnd };
 })();
 if (typeof module !== 'undefined') module.exports = Core;

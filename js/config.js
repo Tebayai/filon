@@ -3,7 +3,8 @@ const CONFIG = {
   saveKey: 'filon.save.v1',
   cols: 6,
   layerSize: 25,
-  rock: { hp: 7, hpGrowth: 1.08, value: 1, valueGrowth: 1.065, gateHp: 4, softStart: 0.36, deep: 150, deepGrowth: 1.038 },
+  rock: { hp: 7, hpGrowth: 1.08, value: 1, valueGrowth: 1.065, gateHp: 4, softStart: 0.36, deep: 150, deepGrowth: 1.038,
+    ease: { from: 40, to: 120, cut: 0.15 } }, // roche un peu plus tendre au milieu de la première descente, 15 % au plus fort
   // Fin du niveau 1 : la dalle à cette profondeur est le cœur de la Terre. hp : dureté par rapport à une dalle.
   heart: { depth: 250, hp: 1, gems: 100 },
   // sp : surprises de la couche. Terre et Argile n'en ont pas, le temps d'apprendre à creuser.
@@ -164,7 +165,10 @@ const CONFIG = {
     { id: 'azur',  name: 'Azur',  cost: 3, head: '#5CC4FF', handle: '#2A5DB8' },
     { id: 'or',    name: 'Or',    cost: 5, head: '#FFC531', handle: '#7A2F3A' },
   ],
+  // Minage auto : creuse à une part de la cadence normale (base + step par niveau), après « idle » secondes sans jouer.
+  auto: { idle: 0.8, base: 0.2 },
   perks: [
+    { id: 'auto',     icon: 'auto',     name: 'Minage auto', cost: 2, step: 0.1,  max: 4, text: 'de ta cadence' },
     { id: 'force',    icon: 'pioche',   name: 'Pioche',      cost: 1, step: 0.3,  max: Infinity, text: 'force' },
     { id: 'gains',    icon: 'negoce',   name: 'Gains',       cost: 1, step: 0.25, max: Infinity, text: 'argent gagné' },
     { id: 'usine',    icon: 'foreuse',  name: 'Générateurs', cost: 1, step: 0.3,  max: Infinity, text: 'production' },

@@ -43,6 +43,7 @@ b,.num{font-variant-numeric:tabular-nums}
 @keyframes pop{from{transform:scale(.7);opacity:0}}
 #powers{position:absolute;left:12px;right:12px;bottom:12px;margin:auto;max-width:440px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .pow{position:relative;overflow:hidden;background:var(--carte);border-radius:14px;padding:7px 4px 8px;display:grid;justify-items:center;gap:1px;box-shadow:0 4px 0 rgba(46,34,64,.4);min-height:78px}
+#powers.three{grid-template-columns:repeat(3,minmax(0,1fr))}.pow[hidden]{display:none}#autoBtn[aria-pressed=false] svg{opacity:.45}
 .pow svg{width:30px;height:30px}.pow strong{font-weight:700;font-size:14px}
 .pow .cost{font-size:13px;white-space:nowrap}
 .pow.ok{background:var(--jaune);box-shadow:0 4px 0 var(--jaune-ombre)}.pow.on{background:var(--corail);color:#fff;box-shadow:0 4px 0 #B93640}
