@@ -56,16 +56,38 @@ const CONFIG = {
       { id: 'mammouth',  name: 'Mammouth',  from: 175, to: Infinity, where: 'Basalte et au-delà' },
     ],
   },
-  // Compagnons : l'œuf n'apparaît dans la mine qu'à partir de « runs » rebirths, dans l'ordre de la liste,
-  // puis éclot après « hatch » blocs cassés. Un seul suit la taupe. extra : gemmes pour un œuf en trop.
+  // Familiers : un œuf acheté en gemmes roses fait tourner la roue, qui donne une rareté. Un familier équipé par rôle.
+  // Un double fait monter le familier d'un niveau (+levelStep de son bonus), puis rend « refund » gemmes au niveau maximum.
+  // sure : au moins un épique ou mieux tous les « sure » œufs.
   pets: {
-    chance: 0.002, hp: 3, mult: 10, extra: 3,
+    cost: 10, refund: 5, maxLevel: 5, levelStep: 0.1, sure: 10,
+    rarities: [
+      { id: 'commun',     name: 'Commun',     odds: 60, c: '#A79C94' },
+      { id: 'rare',       name: 'Rare',       odds: 27, c: '#45A878' },
+      { id: 'epique',     name: 'Épique',     odds: 10, c: '#9A5BE0' },
+      { id: 'legendaire', name: 'Légendaire', odds: 3,  c: '#FF8A1F' },
+    ],
+    // Parts de la roue dans l'ordre, en pour cent. Leur total par rareté est égal à « odds ».
+    wheel: [['commun', 20], ['rare', 9], ['commun', 20], ['epique', 5], ['rare', 9], ['commun', 20], ['legendaire', 3], ['rare', 9], ['epique', 5]],
+    roles: [
+      { id: 'rate',  name: 'Vitesse', text: 'de cadence' },
+      { id: 'force', name: 'Force',   text: 'de force' },
+      { id: 'gains', name: 'Argent',  text: 'd’argent gagné' },
+    ],
+    // art : dessin ; plus : effet en plus du bonus de rôle ; was : ancien compagnon échangé contre ce familier
     list: [
-      { id: 'luciole',  name: 'Luciole',       runs: 3,  hatch: 250,  c: '#FFC531', text: '+15 % d’argent gagné',        fx: { gains: 0.15 } },
-      { id: 'chauve',   name: 'Chauve-souris', runs: 5,  hatch: 500,  c: '#8B5FD0', text: '+10 % de cadence',            fx: { rate: 0.1 } },
-      { id: 'golem',    name: 'Petit golem',   runs: 10, hatch: 900,  c: '#5DAE8B', text: '+25 % de force de pioche',    fx: { force: 0.25 } },
-      { id: 'fantome',  name: 'Fantôme',       runs: 15, hatch: 1400, c: '#7DB6FF', text: 'Une roche de plus tolérée dans la chaîne', fx: { slack: 1 } },
-      { id: 'dragon',   name: 'Dragonnet',     runs: 25, hatch: 2000, c: '#F2545B', text: 'Fossiles deux fois plus fréquents', fx: { bones: 1 } },
+      { id: 'chauve1',  role: 'rate',  rarity: 'commun',     name: 'Chauve-souris',           art: 'chauve',   v: 0.05 },
+      { id: 'chauve2',  role: 'rate',  rarity: 'rare',       name: 'Chauve-souris de jade',   art: 'chauve',   v: 0.1,  was: 'chauve' },
+      { id: 'chauve3',  role: 'rate',  rarity: 'epique',     name: 'Chauve-souris améthyste', art: 'chauve',   v: 0.18 },
+      { id: 'fantome',  role: 'rate',  rarity: 'legendaire', name: 'Fantôme',                 art: 'fantome',  v: 0.3,  was: 'fantome', plus: { slack: 1 }, plusText: 'une roche de plus dans la chaîne' },
+      { id: 'golem1',   role: 'force', rarity: 'commun',     name: 'Petit golem',             art: 'golem',    v: 0.15 },
+      { id: 'golem2',   role: 'force', rarity: 'rare',       name: 'Golem de jade',           art: 'golem',    v: 0.3,  was: 'golem' },
+      { id: 'golem3',   role: 'force', rarity: 'epique',     name: 'Golem améthyste',         art: 'golem',    v: 0.5 },
+      { id: 'dragon',   role: 'force', rarity: 'legendaire', name: 'Dragonnet',               art: 'dragon',   v: 0.9,  was: 'dragon', plus: { bones: 1 }, plusText: 'deux fois plus de fossiles' },
+      { id: 'luciole1', role: 'gains', rarity: 'commun',     name: 'Luciole',                 art: 'luciole',  v: 0.1 },
+      { id: 'luciole2', role: 'gains', rarity: 'rare',       name: 'Luciole de jade',         art: 'luciole',  v: 0.2,  was: 'luciole' },
+      { id: 'luciole3', role: 'gains', rarity: 'epique',     name: 'Luciole améthyste',       art: 'luciole',  v: 0.35 },
+      { id: 'scarabee', role: 'gains', rarity: 'legendaire', name: 'Scarabée d’or',           art: 'scarabee', v: 0.75 },
     ],
   },
   gasDamage: 30, turboSeconds: 6, comboMax: 12, heatSeconds: 12, heatMult: 30,
@@ -132,7 +154,7 @@ const CONFIG = {
     { id: 'jours',    icon: 'trophee',  name: 'Fidèle',       stat: 'days',     text: 'Quêtes du jour finies : {n}',   tiers: [[3, 3], [14, 8]] },
     { id: 'chaine',   icon: 'chaine',   name: 'Sans fausse note', stat: 'bestChain', text: 'Chaîne de {n} minerais',   tiers: [[6, 1], [12, 3], [25, 8]] },
     { id: 'musee',    icon: 'os',       name: 'Paléontologue', stat: 'skeletons', text: 'Squelettes complets : {n}', tiers: [[1, 5], [3, 10], [6, 25]] },
-    { id: 'compagnons', icon: 'oeuf',   name: 'Bien entouré', stat: 'pets',     text: 'Compagnons éclos : {n}',        tiers: [[1, 3], [3, 8], [5, 20]] },
+    { id: 'compagnons', icon: 'oeuf',   name: 'Bien entouré', stat: 'pets',     text: 'Familiers différents : {n}',    tiers: [[1, 3], [5, 8], [10, 20]] },
   ],
   // Rebirth : gemmes roses gagnées selon la profondeur, dépensées en bonus permanents.
   // Prix d'un bonus : cost x (niveau + 1). step : gain par niveau.

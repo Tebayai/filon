@@ -98,6 +98,12 @@ dialog.map{width:min(460px,calc(100vw - 20px));padding:0 16px 6px}dialog.end{wid
 .bones{display:grid;grid-template-columns:1fr 1fr;gap:8px}.bones>div{position:relative;background:var(--carte);border-radius:14px;padding:8px 10px 10px;line-height:1.25}.bones canvas{width:100%;aspect-ratio:10/7;display:block}.bones b{display:block;font-size:16px}.bones small{font-size:13px;color:var(--doux)}.bones span{position:absolute;top:8px;right:8px;background:var(--prune);color:#fff;border-radius:9px;padding:2px 8px;font-size:13px;font-weight:700}.bones .full{box-shadow:inset 0 0 0 3px var(--jaune-ombre)}.bones .full span{background:var(--jaune-ombre);color:var(--prune)}
 .perks{display:grid;gap:7px}.perk .buy{display:flex;align-items:center;justify-content:center;gap:5px;font-size:16px}.perk .buy svg{width:20px;height:20px}
 
+.luck{background:var(--rose-pale);border-radius:16px;padding:12px;margin-bottom:12px;display:grid;gap:9px;justify-items:center;text-align:center}.luck>small{font-size:13px;color:var(--doux)}#wheel{width:200px;height:200px}
+.odds{display:flex;flex-wrap:wrap;justify-content:center;gap:3px 12px;font-size:13px;font-weight:700}.odds span{display:flex;align-items:center;gap:5px;white-space:nowrap}.odds i{width:12px;height:12px;border-radius:4px}
+.btn.egg{display:flex;align-items:center;justify-content:center;gap:6px;font-size:17px}.btn.egg svg{width:22px;height:22px}.btn.egg[aria-disabled=true]{background:var(--trait);box-shadow:none}.eggline{margin-bottom:12px}
+.prize{width:100%;min-height:200px;border-radius:14px;background:var(--carte);box-shadow:inset 0 0 0 5px var(--r);padding:14px;display:grid;grid-template-columns:120px minmax(0,1fr);gap:12px;align-items:center;text-align:left;animation:pop .25s ease-out}.prize canvas{width:120px;height:120px}.prize b{display:block;font-size:20px;font-weight:900;line-height:1.1;margin:6px 0 4px}.prize p{margin:0 0 5px;font-size:14px;line-height:1.3}.prize small{font-size:14px;font-weight:700}
+.pets .look span{font-size:13px}.pets .look{border-color:var(--r)}.pets .look.on{box-shadow:0 0 0 3px var(--prune)}.pets .look small{font-size:13px;color:var(--doux)}.pets .look b{white-space:nowrap}
+
 dialog{border:0;border-radius:20px;padding:22px;width:min(400px,calc(100vw - 32px));max-height:calc(100% - 32px);color:var(--prune);background:var(--fond);user-select:text;-webkit-user-select:text}
 dialog::backdrop{background:rgba(46,34,64,.6)}
 dialog h2{font-size:24px;margin-bottom:8px}dialog p{margin:0 0 14px;line-height:1.45}

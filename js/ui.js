@@ -87,7 +87,7 @@
     set($('presBtn').querySelector('.fx'), sh ? `Rebirth : +${fmt(sh)} gemmes` : `Rebirth à ${C.rebirth.depth} m`);
     $('shopBtn').classList.toggle('dot', C.perks.some(p => { const k = Core.perkCost(S, p.id); return k !== null && k <= S.gems; }));
 
-    $('questBtn').classList.toggle('dot', Core.rewards(S) > 0);
+    $('questBtn').classList.toggle('dot', Core.rewards(S) + S.fam.free > 0);
     for (const { p, el, cd, stock, cost } of powEls) {
       const a = S.active[p.id] || 0, k = S.cool[p.id] || 0, ok = Core.canPower(S, p.id);
       el.classList.toggle('ok', ok && !a); el.classList.toggle('on', a > 0); el.classList.toggle('wait', a > 0 || k > 0); el.setAttribute('aria-disabled', !ok);
@@ -143,8 +143,6 @@
         const f = Core.byId(C.fossils.list, e.id), full = e.have === C.fossils.parts;
         card(full ? 'Squelette complet !' : 'Fossile trouvé !', f.name, e.won ? `Nouvelle taupe : ${e.won.name}. Elle t’attend au musée.` : full ? 'Il est exposé en entier au musée.' : `Morceau ${e.have} / ${C.fossils.parts}. Il est au musée, dans les quêtes.`, el => View.fossilIcon(el));
       } else if (e.type === 'spare') { toast(e.what, `+${e.n} gemmes roses`); play('win'); }
-      else if (e.type === 'egg') { const p = Core.byId(C.pets.list, e.id); card('Œuf trouvé !', 'Un compagnon dort dedans', `Casse ${p.hatch} blocs pour le faire éclore.`, el => View.eggArt(el, p.c, 0)); }
-      else if (e.type === 'hatch') { const p = Core.byId(C.pets.list, e.id); card('Ton œuf a éclos !', p.name, `${p.text}. ${S.pet === p.id ? 'Il te suit déjà.' : 'Choisis-le dans tes compagnons.'}`, el => View.petArt(el, p.id)); }
       else if (e.type === 'heart') { View.flash(); View.shake(24); play('boom'); setTimeout(openEnding, 900); }
       else if (e.type === 'shatter') { View.burst(e.r, e.c, '#E4F8FF', 10, 1.5); play('ice'); }
       else if (e.type === 'bolt') { View.bolt(e.r, e.c); View.burst(e.r, e.c, '#FFE27A', 9, 1.6); View.shake(4); play('bolt'); }
@@ -303,7 +301,7 @@
     });
     $('code').value = toCode();
   };
-  const wipe = () => open('<h2>Tout effacer ?</h2><p>La partie, le record, les gemmes, les diamants, les bonus, les fossiles, les compagnons et les cosmétiques seront perdus. Rien ne permet de les récupérer sans code de partie.</p><div class="row"><button class="btn main" data-a="back">Garder ma partie</button><button class="btn bad" data-a="yes">Effacer</button></div>',
+  const wipe = () => open('<h2>Tout effacer ?</h2><p>La partie, le record, les gemmes, les diamants, les bonus, les fossiles, les familiers et les cosmétiques seront perdus. Rien ne permet de les récupérer sans code de partie.</p><div class="row"><button class="btn main" data-a="back">Garder ma partie</button><button class="btn bad" data-a="yes">Effacer</button></div>',
     { back: menu, yes: () => { swap(Core.create()); dlg.close(); } });
   $('menuBtn').addEventListener('click', menu);
 
@@ -314,7 +312,8 @@
     return (n
       ? `<div class="rebirth"><strong>Rebirth : +${fmt(n)} gemmes</strong><p>Tu en es à ${d} m. Prochaine gemme à ${Core.nextGem(d)} m.</p><button class="btn pink" data-a="ask">Faire un rebirth</button></div>`
       : `<div class="rebirth"><strong>Rebirth à ${C.rebirth.depth} m</strong><p>Repars de la surface et gagne des gemmes roses pour acheter des bonus qui restent pour toujours, comme le minage auto.</p><span class="bar"><i style="transform:scaleX(${from})"></i></span></div>`) +
-      `<div class="perks">${C.perks.map(p => {
+      `<button class="item perk own eggline" data-a="eggs">${icon('oeuf')}<span><strong>Familiers</strong><span class="fx">Ouvre des œufs et tourne la roue</span></span><span class="buy">Voir</span></button>
+      <div class="perks">${C.perks.map(p => {
         const lv = S.perks[p.id], cost = Core.perkCost(S, p.id), ok = cost !== null && cost <= S.gems;
         const fx = cost === null ? perkText(p, lv) : lv ? `${perkText(p, lv).split(' ' + p.text)[0]} → ${perkText(p, lv + 1)}` : perkText(p, 1);
         return `<button class="item perk${ok ? ' ok' : ''}" data-perk="${p.id}" aria-disabled="${!ok}">${icon(p.icon)}<span><strong><span>${p.name}</span><span class="lv num">Niv. ${lv}</span></strong><span class="fx">${fx}</span></span><span class="buy num">${cost === null ? 'Max' : icon('gemme') + fmt(cost)}</span></button>`;
@@ -342,7 +341,7 @@
   const openShop = () => {
     const tab = SHOP.find(x => x.id === shopTab), scroll = dlg.classList.contains('shop') ? dlg.scrollTop : 0;
     open(`<div class="shoptop"><div class="shophead"><h2>Boutique</h2><span class="purse num">${icon('gemme')}${fmt(S.gems)}</span><span class="purse blue num">${icon('diamant')}${fmt(S.blue)}</span><button class="x" data-a="close" aria-label="Fermer">×</button></div>
-      <div class="shoptabs" role="tablist">${SHOP.map(x => `<button role="tab" data-shop="${x.id}" aria-selected="${x.id === shopTab}">${x.name}</button>`).join('')}</div></div>${tab.view()}`, { ask: askRebirth });
+      <div class="shoptabs" role="tablist">${SHOP.map(x => `<button role="tab" data-shop="${x.id}" aria-selected="${x.id === shopTab}">${x.name}</button>`).join('')}</div></div>${tab.view()}`, { ask: askRebirth, eggs: () => { questTab = 'amis'; spin = null; openQuests(); } });
     dlg.classList.add('shop'); dlg.scrollTop = scroll;
     dlg.querySelectorAll('[data-mega]').forEach(b => View.preview(b.querySelector('canvas'), { ...Core.look(S), mega: Core.byId(C.megas, b.dataset.mega) }, true));
     dlg.querySelectorAll('.look').forEach(b => {
@@ -364,10 +363,10 @@
   const askRebirth = () => {
     const n = Core.gemsFor(Core.depth(S)); if (!n) return;
     open(`<h2>Faire un rebirth ?</h2><div class="hero">${icon('gemme')}+${fmt(n)}</div>
-      <p><b>Tu gardes</b> tes gemmes, tes diamants, tes bonus, tes méga pioches, tes cosmétiques, tes compagnons, ton musée et ton record.</p><p><b>Tu perds</b> ton argent, tes améliorations et tes générateurs.</p><p>Plus tu descends avant, plus tu gagnes de gemmes : la prochaine est à ${Core.nextGem(Core.depth(S))} m.</p>
+      <p><b>Tu gardes</b> tes gemmes, tes diamants, tes bonus, tes méga pioches, tes cosmétiques, tes familiers, ton musée et ton record.</p><p><b>Tu perds</b> ton argent, tes améliorations et tes générateurs.</p><p>Plus tu descends avant, plus tu gagnes de gemmes : la prochaine est à ${Core.nextGem(Core.depth(S))} m.</p>
       <div class="row"><button class="btn pink" data-a="go">Repartir de la surface</button><button class="btn" data-a="back">Pas maintenant</button></div>`, {
       back: openShop,
-      go: () => { const s = Core.rebirth(S); if (!s) return; swap(s); View.flash(); Sound.play('discover'); shopTab = 'rebirth'; openShop(); if (C.pets.list.some(p => p.runs === S.runs)) hintEgg(); },
+      go: () => { const s = Core.rebirth(S); if (!s) return; swap(s); View.flash(); Sound.play('discover'); shopTab = 'rebirth'; openShop(); if (S.runs === 1) hintEgg(); },
     });
   };
   $('shopBtn').addEventListener('click', openShop); $('presBtn').addEventListener('click', openShop);
@@ -385,21 +384,56 @@
       <div class="bones">${C.fossils.list.map(f => { const k = S.bones[f.id].filter(Boolean).length;
         return `<div class="${k === C.fossils.parts ? 'full' : ''}"><canvas data-bones="${f.id}"></canvas><b>${k ? f.name : '???'}</b><small>${f.where}</small><span class="num">${k} / ${C.fossils.parts}</span></div>`; }).join('')}</div></div>`;
   };
-  const friends = () => {
-    const wanted = Core.eggWanted(S);
-    return `<p>Certains rebirths font apparaître un œuf quelque part dans la mine. Trouve-le, puis casse des blocs pour le faire éclore. Un seul compagnon te suit à la fois.</p>
-      <div class="perks">${C.pets.list.map(p => {
-        const own = S.pets[p.id], on = S.pet === p.id, warm = S.egg?.id === p.id, open = S.runs >= p.runs;
-        const text = own ? p.text : warm ? `Éclot dans ${S.egg.left} bloc${S.egg.left > 1 ? 's' : ''}` : wanted === p ? 'Son œuf est caché dans la mine' : open ? 'Son œuf viendra après celui d’avant' : `Œuf à partir de ${p.runs} rebirths`;
-        const bar = own || (open && !warm) ? '' : `<span class="bar"><i style="transform:scaleX(${warm ? 1 - S.egg.left / p.hatch : S.runs / p.runs})"></i></span>`;
-        return `<${own ? 'button' : 'div'} class="item perk mega${on ? ' worn' : own ? ' own' : open ? '' : ' no'}"${own ? ` data-pet="${p.id}" aria-pressed="${on}"` : ''}><canvas data-art="${p.id}"></canvas><span><strong>${own ? p.name : '???'}</strong><span class="fx">${text}</span>${bar}</span><span class="buy num">${on ? 'Te suit' : own ? 'Choisir' : warm ? 'Couve' : open ? 'À trouver' : `${S.runs} / ${p.runs}`}</span></${own ? 'button' : 'div'}>`;
-      }).join('')}</div>`;
+  // Familiers : la roue en haut, puis la collection par rôle
+  const petText = (p, lv) => `+${String(Math.round(Core.petValue(p, lv) * 1000) / 10).replace('.', ',')} %`;
+  let spin = null; // tirage en cours ou dernier résultat affiché : { got, over }
+  const eggButton = () => {
+    const free = S.fam.free, ok = Core.canEgg(S), wait = spin && !spin.over;
+    return `<button class="btn pink egg" data-egg aria-disabled="${!ok || !!wait}">${wait ? 'La roue tourne…' : free ? `Ouvrir un œuf offert${free > 1 ? ` (${free})` : ''}` : ok ? `Ouvrir un œuf ${icon('gemme')}${C.pets.cost}` : `Œuf à ${C.pets.cost} gemmes, il t’en manque ${C.pets.cost - S.gems}`}</button>`;
+  };
+  const prize = ({ got }) => {
+    const p = Core.byId(C.pets.list, got.id), rar = Core.byId(C.pets.rarities, got.rarity), role = Core.byId(C.pets.roles, p.role);
+    return `<div class="prize" style="--r:${rar.c}"><canvas data-art="${p.id}"></canvas><div><span class="tag">${rar.name}</span><b>${p.name}</b><p>${petText(p, got.level)} ${role.text}${p.plusText ? `, ${p.plusText}` : ''}</p>
+      <small>${got.refund ? `Niveau maximum : +${got.refund} gemmes roses` : got.fresh ? 'Nouveau familier !' : `En double : il passe au niveau ${got.level}`}</small></div></div>`;
+  };
+  const friends = () => `<div class="luck">${spin?.over ? prize(spin) : '<canvas id="wheel" aria-hidden="true"></canvas>'}
+      <div class="odds">${C.pets.rarities.map(x => `<span><i style="background:${x.c}"></i>${x.name} ${x.odds} %</span>`).join('')}</div>${eggButton()}
+      <small>${S.fam.dry >= C.pets.sure - 1 ? 'Épique ou mieux garanti au prochain œuf.' : `Épique ou mieux garanti d’ici ${C.pets.sure - S.fam.dry} œufs.`}</small></div>
+    ${C.pets.roles.map(role => `<h3>${role.name}</h3><div class="looks pets">${C.pets.list.filter(p => p.role === role.id).map(p => {
+      const lv = S.fam.own[p.id], on = S.fam.on[role.id] === p.id;
+      return `<button class="look${on ? ' on' : lv ? ' ok' : ' no'}" data-pet="${p.id}" style="--r:${Core.byId(C.pets.rarities, p.rarity).c}" aria-pressed="${on}" aria-disabled="${!lv}" aria-label="${lv ? `${p.name}, niveau ${lv}` : 'Familier à découvrir'}, ${petText(p, lv || 1)} ${role.text}"><canvas data-art="${p.id}"></canvas><b>${petText(p, lv || 1)}</b><small>${lv ? `Niv. ${lv}` : '&nbsp;'}</small><span>${on ? 'Équipé' : lv ? 'Équiper' : '???'}</span></button>`;
+    }).join('')}</div>`).join('')}
+    <p>Un familier équipé par rôle, et leurs bonus s’ajoutent. Un double fait monter de niveau, jusqu’au niveau ${C.pets.maxLevel}.</p>`;
+  // Le familier est déjà gagné et enregistré quand la roue part : fermer la fenêtre ne fait rien perdre.
+  const turnWheel = () => {
+    if (spin && !spin.over) return;
+    if (!Core.canEgg(S)) return;
+    const mine = spin = { got: Core.openEgg(S), over: false };
+    Sound.unlock(); persist(); refresh(); openQuests(); dlg.scrollTop = 0;
+    const parts = C.pets.wheel.map(([id, n], i) => ({ id, n, at: C.pets.wheel.slice(0, i).reduce((a, x) => a + x[1], 0) })).filter(x => x.id === mine.got.rarity);
+    const part = parts[Math.floor(Math.random() * parts.length)], stop = part.at + part.n * (.15 + Math.random() * .7);
+    const end = Math.PI * 2 * (6 - stop / 100), long = matchMedia('(prefers-reduced-motion: reduce)').matches ? 300 : 3200;
+    let from = null, tick = 0;
+    const step = now => {
+      if (spin !== mine) return;
+      const el = dlg.open ? $('wheel') : null; from ??= now;
+      const k = Math.min(1, (now - from) / long), turn = end * (1 - (1 - k) ** 3);
+      if (el && k < 1) {
+        View.wheel(el, turn);
+        if (Math.floor(turn / .5) !== tick) { tick = Math.floor(turn / .5); Sound.play('hit'); }
+        requestAnimationFrame(step); return;
+      }
+      mine.over = true;
+      if (!el) { spin = null; return; } // fenêtre fermée ou autre onglet
+      Sound.play(mine.got.fresh || mine.got.rarity === 'legendaire' ? 'discover' : 'win'); refresh(); openQuests(); dlg.querySelector('[data-egg]').focus({ preventScroll: true });
+    };
+    requestAnimationFrame(step);
   };
   const openQuests = () => {
     const q = Core.questInfo(S), scroll = dlg.classList.contains('shop') ? dlg.scrollTop : 0, can = q.done && !q.claimed;
     // À récupérer d'abord, terminés à la fin
     const list = C.feats.map(f => Core.feat(S, f.id)).sort((a, b) => (b.done - a.done) || (a.over - b.over));
-    const tabs = [['quetes', 'Quêtes'], ['musee', 'Musée'], ['amis', 'Compagnons']];
+    const tabs = [['quetes', 'Quêtes'], ['musee', 'Musée'], ['amis', 'Familiers']];
     open(`<div class="shoptop"><div class="shophead"><h2>${tabs.find(x => x[0] === questTab)[1]}</h2><span class="purse num">${icon('gemme')}${fmt(S.gems)}</span><button class="x" data-a="close" aria-label="Fermer">×</button></div>
       <div class="shoptabs" role="tablist">${tabs.map(([id, name]) => `<button role="tab" data-quest="${id}" aria-selected="${id === questTab}">${name}</button>`).join('')}</div></div>` + (questTab === 'musee' ? museum() : questTab === 'amis' ? friends() : `
       <div class="quest${can ? ' ok' : ''}"><div><strong>Quête du jour</strong><p>${q.text}</p><span class="bar"><i style="transform:scaleX(${q.have / q.need})"></i></span></div>
@@ -407,24 +441,23 @@
         <small>${q.claimed ? 'Bravo !' : `${q.have} / ${q.need}.`} Nouvelle quête dans ${span(untilMidnight())}.</small></div>
       <h3>Succès</h3><div class="perks">${list.map(f => `<button class="item perk${f.done ? ' ok' : ''}${f.over ? ' over' : ''}" data-claim="${f.id}" aria-disabled="${!f.done}">${icon(f.icon)}<span><strong><span>${f.name}</span><span class="lv num">${f.tier} / ${f.tiers.length}</span></strong><span class="fx">${f.text.replace('{n}', f.need.toLocaleString('fr-FR'))}</span><span class="bar"><i style="transform:scaleX(${f.have / f.need})"></i></span></span><span class="buy num">${f.over ? 'Fini' : icon('gemme') + '+' + f.gems}</span></button>`).join('')}</div>`));
     dlg.classList.add('shop'); dlg.scrollTop = scroll;
-    dlg.querySelectorAll('[data-art]').forEach(el => {
-      const p = Core.byId(C.pets.list, el.dataset.art);
-      if (S.pets[p.id] || S.runs < p.runs) View.petArt(el, p.id); else View.eggArt(el, p.c, S.egg?.id === p.id ? 1 - S.egg.left / p.hatch : 0);
-    });
+    dlg.querySelectorAll('[data-art]').forEach(el => View.petArt(el, el.dataset.art));
+    if ($('wheel')) View.wheel($('wheel'), 0);
     dlg.querySelectorAll('[data-bones]').forEach(el => View.skeleton(el, el.dataset.bones, S.bones[el.dataset.bones]));
-    dlg.querySelectorAll('.look canvas').forEach(el => View.preview(el, { ...Core.look(S), skin: Core.byId(C.skins, el.parentNode.dataset.look) }));
+    dlg.querySelectorAll('#museum .look canvas').forEach(el => View.preview(el, { ...Core.look(S), skin: Core.byId(C.skins, el.parentNode.dataset.look) }));
   };
   dlg.addEventListener('click', e => {
     const tab = e.target.closest('[data-quest]')?.dataset.quest;
-    if (tab) { questTab = tab; openQuests(); dlg.scrollTop = 0; dlg.querySelector(`[data-quest=${tab}]`).focus(); return; }
+    if (tab) { questTab = tab; spin = null; openQuests(); dlg.scrollTop = 0; dlg.querySelector(`[data-quest=${tab}]`).focus(); return; }
+    if (e.target.closest('[data-egg]')) return turnWheel();
     const pet = e.target.closest('[data-pet]')?.dataset.pet;
-    if (pet) { if (Core.wearPet(S, pet)) { Sound.unlock(); Sound.play('buy'); persist(); refresh(); openQuests(); dlg.querySelector(`[data-pet=${pet}]`).focus(); } return; }
+    if (pet) { if (!(spin && !spin.over) && Core.wearPet(S, pet)) { Sound.unlock(); Sound.play('buy'); persist(); refresh(); openQuests(); dlg.querySelector(`[data-pet=${pet}]`).focus(); } return; }
     const id = e.target.closest('[data-claim]')?.dataset.claim; if (!id) return;
     if (!(id === 'daily' ? Core.claimQuest(S) : Core.claimFeat(S, id))) return;
     Sound.unlock(); Sound.play('win'); persist(); refresh(); openQuests();
     dlg.querySelector(`[data-claim=${id}]`)?.focus();
   });
-  $('questBtn').addEventListener('click', openQuests);
+  $('questBtn').addEventListener('click', () => { spin = null; if (S.fam.free && !Core.rewards(S)) questTab = 'amis'; openQuests(); });
   // Annonce un succès ou une quête au moment où l'objectif est atteint, une seule fois.
   let told = null;
   const announce = () => {
@@ -454,10 +487,10 @@
     const el = dlg.querySelector('.scene'), t0 = performance.now(), step = now => { if (!el.isConnected || !dlg.open) return; View.ending(el, S, (now - t0) / 1000); requestAnimationFrame(step); };
     requestAnimationFrame(step);
   };
-  // Un œuf vient d'apparaître dans la mine : on l'annonce une fois la fenêtre fermée
+  // Un œuf offert attend : on l'annonce une fois la fenêtre fermée
   const hintEgg = () => {
-    const p = Core.eggWanted(S); if (!p) return;
-    const tell = () => card('Nouveau compagnon', 'Un œuf est caché en bas', 'Ouvre l’œil en creusant. Tout est expliqué dans le trophée, onglet Compagnons.', el => View.eggArt(el, p.c, 0));
+    if (!S.fam.free) return;
+    const tell = () => S.fam.free && card('Cadeau', 'Un œuf t’attend', 'Ouvre le trophée, onglet Familiers, et tourne la roue.', el => View.eggArt(el, '#F27DB2'));
     if (dlg.open) dlg.addEventListener('close', tell, { once: true }); else tell();
   };
 
@@ -505,7 +538,7 @@
     S = s || Core.create();
     const away = Core.offline(S, Date.now()), late = Core.daily(S, today());
     if (late) toast('Quête d’hier récupérée', `+${late} gemmes roses`);
-    View.home(S); Sound.set(S.sound); setQty(1); persist(); welcome(away); if (!Object.keys(S.pets).length) hintEgg();
+    View.home(S); Sound.set(S.sound); setQty(1); persist(); welcome(away); hintEgg();
     last = performance.now(); requestAnimationFrame(frame);
     if (location.hash === '#test') window.__filon = { get S() { return S; }, Events, View, Core, swap }; // pour les tests automatiques
   };

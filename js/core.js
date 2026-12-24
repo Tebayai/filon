@@ -15,7 +15,7 @@ const Core = (() => {
     stats: { dug: 0, ores: 0, chests: 0, specials: 0, caught: 0, gens: 0, days: 0, bestChain: 0 }, feats: Object.fromEntries(C.feats.map(f => [f.id, 0])), quest: null,
     blue: 0, own: { skins: { base: true }, picks: { base: true } }, wear: { skins: 'base', picks: 'base' },
     chain: 0, slip: 0, bones: Object.fromEntries(C.fossils.list.map(f => [f.id, Array(C.fossils.parts).fill(false)])), megas: {}, mega: null,
-    pets: {}, pet: null, egg: null, ended: 0, time: 0, lastSeen: Date.now(), sound: true, auto: true,
+    fam: { own: {}, on: {}, free: 0, dry: 0 }, ended: 0, time: 0, lastSeen: Date.now(), sound: true, auto: true,
   });
 
   // Hasard reproductible par case
@@ -38,7 +38,7 @@ const Core = (() => {
   const ease = row => { const { from, to, cut } = C.rock.ease, t = (row - from) / (to - from); return t > 0 && t < 1 ? 1 - cut * Math.sin(Math.PI * t) : 1; };
   const rockHp = row => C.rock.hp * C.rock.hpGrowth ** Math.min(row, C.rock.deep) * C.rock.deepGrowth ** Math.max(0, row - C.rock.deep) * Math.min(1, C.rock.softStart + row * 0.08) * ease(row);
   const rockValue = row => C.rock.value * C.rock.valueGrowth ** Math.max(0, row);
-  const maxHp = (row, type) => rockHp(row) * (isGate(row) ? C.rock.gateHp : 1) * (isHeart(row) ? C.heart.hp : 1) * (type === 'roche' ? 1 : type === 'fossile' ? C.fossils.hp : type === 'oeuf' ? C.pets.hp : byId(C.specials, type)?.hp ?? C.oreHp);
+  const maxHp = (row, type) => rockHp(row) * (isGate(row) ? C.rock.gateHp : 1) * (isHeart(row) ? C.heart.hp : 1) * (type === 'roche' ? 1 : type === 'fossile' ? C.fossils.hp : byId(C.specials, type)?.hp ?? C.oreHp);
 
   // --- Surprises de couche ---
   // Une première surprise est toujours placée dès la 3e ligne de la couche, le reste est tiré au sort.
@@ -65,13 +65,17 @@ const Core = (() => {
   };
 
   const perk = (s, id) => s.perks[id] * byId(C.perks, id).step;
-  // --- Compagnons ---
-  const petFx = (s, k) => byId(C.pets.list, s.pet)?.fx[k] || 0;
+  // --- Familiers ---
+  // Bonus d'un familier à un niveau donné, et effet cumulé des familiers équipés
+  const petValue = (p, lv) => p.v * (1 + (Math.max(1, lv) - 1) * C.pets.levelStep);
+  const petFx = (s, k) => {
+    let n = 0;
+    for (const role in s.fam.on) { const p = byId(C.pets.list, s.fam.on[role]); n += (role === k ? petValue(p, s.fam.own[p.id]) : 0) + (p.plus?.[k] || 0); }
+    return n;
+  };
   const slack = s => C.chain.slack + petFx(s, 'slack');
-  const eggWanted = s => s.egg ? null : C.pets.list.find(p => s.runs >= p.runs && !s.pets[p.id]) || null; // le compagnon dont l'œuf est caché dans la mine
   const makeRow = (s, r) => {
     const row = rowFor(s.seed, r, 1 + perk(s, 'chance'), 1 + petFx(s, 'bones'));
-    if (eggWanted(s) && r > 3 && !isGate(r)) row.forEach((x, c) => { if (x.t === 'roche' && rnd(s.seed, r, c, 80) < C.pets.chance) { x.t = 'oeuf'; x.hp = maxHp(r, 'oeuf'); } });
     return row;
   };
   const rowFor = (seed, r, luck, bones) => Array.from({ length: C.cols }, (_, c) => {
@@ -187,10 +191,9 @@ const Core = (() => {
   const breakCell = (s, r, c, ev, combo = 0) => {
     const x = cell(s, r, c), t = x.t, level = s.front - 1, sp = byId(C.specials, t);
     x.hp = 0; s.blocks++;
-    if (s.egg && --s.egg.left <= 0) hatch(s, r, c, ev);
-    if (t === 'fossile') findBone(s, r, c, ev); else if (t === 'oeuf') findEgg(s, r, c, ev); else if (t === 'coffre') s.stats.chests++; else if (sp) s.stats.specials++; else if (t !== 'roche') s.stats.ores++;
+    if (t === 'fossile') findBone(s, r, c, ev); else if (t === 'coffre') s.stats.chests++; else if (sp) s.stats.specials++; else if (t !== 'roche') s.stats.ores++;
     const ore = byId(C.ores, t);
-    const mult = t === 'coffre' ? C.chestMult : ore ? ore.mult : t === 'fossile' ? C.fossils.mult : t === 'oeuf' ? C.pets.mult : t === 'magma' ? heat(x) : sp ? Math.min(C.comboMax, sp.mult + combo) : 1;
+    const mult = t === 'coffre' ? C.chestMult : ore ? ore.mult : t === 'fossile' ? C.fossils.mult : t === 'magma' ? heat(x) : sp ? Math.min(C.comboMax, sp.mult + combo) : 1;
     const amount = earn(s, rockValue(r) * mult * gain(s) * chainMult(s.chain) * (isGate(r) ? 3 : 1));
     ev.push({ type: 'break', r, c, t, amount });
     if (t === 'coffre' && Math.random() < C.chestPowerChance) givePower(s, ev);
@@ -210,18 +213,24 @@ const Core = (() => {
     }
     if (sp && !combo) trigger(s, t, r, c, level, ev);
   };
-  const findEgg = (s, r, c, ev) => {
-    const p = eggWanted(s);
-    if (!p) { s.gems += C.pets.extra; ev.push({ type: 'spare', r, c, what: 'Œuf en double', n: C.pets.extra }); return; }
-    s.egg = { id: p.id, left: p.hatch };
-    ev.push({ type: 'egg', r, c, id: p.id });
+  const canEgg = s => s.fam.free > 0 || s.gems >= C.pets.cost;
+  const equip = (s, p) => { s.fam.on[p.role] = p.id; s.slip = Math.min(s.slip, slack(s)); };
+  // Ouvre un œuf : tire la rareté, puis un familier de cette rareté. Équipe tout seul le meilleur du rôle.
+  const openEgg = (s, rand = Math.random) => {
+    if (!canEgg(s)) return null;
+    if (s.fam.free > 0) s.fam.free--; else s.gems -= C.pets.cost;
+    const sure = s.fam.dry >= C.pets.sure - 1, pool = C.pets.rarities.slice(sure ? 2 : 0);
+    let k = rand() * pool.reduce((a, x) => a + x.odds, 0);
+    const rarity = pool.find(x => (k -= x.odds) < 0) || pool[0];
+    s.fam.dry = C.pets.rarities.indexOf(rarity) >= 2 ? 0 : s.fam.dry + 1;
+    const list = C.pets.list.filter(p => p.rarity === rarity.id), p = list[Math.floor(rand() * list.length)];
+    const had = s.fam.own[p.id] || 0, full = had >= C.pets.maxLevel;
+    if (full) s.gems += C.pets.refund; else s.fam.own[p.id] = had + 1;
+    const now = byId(C.pets.list, s.fam.on[p.role]);
+    if (!now || petValue(p, s.fam.own[p.id]) > petValue(now, s.fam.own[now.id])) equip(s, p);
+    return { id: p.id, rarity: rarity.id, fresh: !had, level: s.fam.own[p.id], refund: full ? C.pets.refund : 0 };
   };
-  const hatch = (s, r, c, ev) => {
-    const id = s.egg.id;
-    s.pets[id] = true; s.egg = null; s.pet ??= id;
-    ev.push({ type: 'hatch', r, c, id });
-  };
-  const wearPet = (s, id) => { if (!s.pets[id]) return null; s.pet = s.pet === id ? null : id; s.slip = Math.min(s.slip, slack(s)); return 'worn'; };
+  const wearPet = (s, id) => { const p = byId(C.pets.list, id); if (!p || !s.fam.own[id] || s.fam.on[p.role] === id) return false; equip(s, p); return true; };
   const complete = (s, id) => s.bones[id].every(Boolean);
   const skeletons = s => C.fossils.list.filter(f => complete(s, f.id)).length;
   const findBone = (s, r, c, ev) => { // toujours un morceau qui manque, sinon des gemmes
@@ -412,7 +421,7 @@ const Core = (() => {
   };
   const look = s => ({ skin: byId(C.skins, s.wear.skins), pick: byId(C.picks, s.wear.picks) });
   // Ce qui survit à un rebirth
-  const KEEP = ['gems', 'perks', 'blue', 'bonusIn', 'own', 'wear', 'megas', 'mega', 'bones', 'pets', 'pet', 'egg', 'ended', 'runs', 'best', 'seen', 'stats', 'feats', 'quest', 'goal',
+  const KEEP = ['gems', 'perks', 'blue', 'bonusIn', 'own', 'wear', 'megas', 'mega', 'bones', 'fam', 'ended', 'runs', 'best', 'seen', 'stats', 'feats', 'quest', 'goal',
     'sound', 'auto', 'time', 'blocks', 'crits', 'powersUsed', 'earned'];
   const rebirth = s => {
     const n = gemsFor(depth(s));
@@ -420,6 +429,7 @@ const Core = (() => {
     const f = newState();
     for (const k of KEEP) f[k] = s[k];
     f.gems += n; f.runs++;
+    if (f.runs === 1) f.fam.free++; // premier œuf offert, pour découvrir la roue
     f.up.pioche = perk(f, 'depart');
     ensureRows(f);
     return f;
@@ -463,7 +473,7 @@ const Core = (() => {
   const stat = (s, id) => id === 'powers' ? s.powersUsed
     : id === 'found' ? C.specials.filter(x => s.seen[x.id]).length
     : id === 'looks' ? ['skins', 'picks'].reduce((a, k) => a + C[k].filter(x => x.cost && s.own[k][x.id]).length, 0)
-    : id === 'skeletons' ? skeletons(s) : id === 'pets' ? Object.keys(s.pets).length : s.stats[id] ?? s[id];
+    : id === 'skeletons' ? skeletons(s) : id === 'pets' ? Object.keys(s.fam.own).length : s.stats[id] ?? s[id];
   const questInfo = s => {
     const q = byId(C.daily.list, s.quest.id), have = Math.max(0, Math.min(q.need, stat(s, q.id) - s.quest.base));
     return { ...q, have, done: have >= q.need, claimed: s.quest.claimed };
@@ -513,10 +523,14 @@ const Core = (() => {
       if (d.wear?.[kind] === x.id && s.own[kind][x.id]) s.wear[kind] = x.id;
     }
     s.chain = Math.floor(num(d.chain, 0, 1e6)); 
-    for (const p of C.pets.list) if (d.pets?.[p.id] === true) s.pets[p.id] = true;
-    s.pet = s.pets[d.pet] ? d.pet : null;
-    const egg = byId(C.pets.list, d.egg?.id);
-    if (egg && !s.pets[egg.id]) s.egg = { id: egg.id, left: Math.max(1, Math.floor(num(d.egg.left, egg.hatch, egg.hatch))) };
+    if (d.fam) {
+      for (const p of C.pets.list) { const lv = Math.floor(num(d.fam.own?.[p.id], 0, C.pets.maxLevel)); if (lv) s.fam.own[p.id] = lv; }
+      for (const p of C.pets.list) if (d.fam.on?.[p.role] === p.id && s.fam.own[p.id]) s.fam.on[p.role] = p.id;
+      s.fam.free = Math.floor(num(d.fam.free, 0, 1e6)); s.fam.dry = Math.floor(num(d.fam.dry, 0, C.pets.sure - 1));
+    } else { // partie d'avant la roue : chaque compagnon devient un familier au moins aussi fort, l'œuf en route est offert
+      for (const p of C.pets.list) if (p.was && d.pets?.[p.was] === true) { s.fam.own[p.id] = 1; s.fam.on[p.role] = p.id; } // la liste va du plus faible au plus fort
+      s.fam.free = (s.runs > 0 ? 1 : 0) + (d.egg?.id ? 1 : 0);
+    }
     s.ended = Math.floor(num(d.ended, 0));
     s.slip = Math.floor(num(d.slip, 0, slack(s)));
     for (const f of C.fossils.list) s.bones[f.id] = s.bones[f.id].map((_, i) => d.bones?.[f.id]?.[i] === true);
@@ -535,7 +549,7 @@ const Core = (() => {
     for (const x of C.specials) if (d.seen?.[x.id] === true) s.seen[x.id] = true;
     const ok = Array.isArray(d.rows) && s.top <= s.front + 1 && s.top + d.rows.length > s.front && d.rows.length < 40 &&
       d.rows.every(r => Array.isArray(r) && r.length === C.cols && r.every(x => x && types.has(x.t) && (x.hp === null || Number.isFinite(x.hp))));
-    if (ok) s.rows = d.rows.map(r => r.map(x => ({ t: x.t, hp: x.hp, ...(Number.isFinite(x.h) ? { h: num(x.h, 0, C.heatSeconds) } : {}) })));
+    if (ok) s.rows = d.rows.map(r => r.map(x => ({ t: x.t === 'oeuf' ? 'roche' : x.t, hp: x.hp, ...(Number.isFinite(x.h) ? { h: num(x.h, 0, C.heatSeconds) } : {}) })));
     if (ok && !d.seen) s.rows.length = Math.min(s.rows.length, s.front + 2 - s.top); // partie d'avant les surprises : on les ajoute sous la taupe
     else { // carte illisible : on la régénère à la même profondeur
       s.top = Math.max(0, s.front); s.rows = [];
@@ -550,6 +564,6 @@ const Core = (() => {
   const create = () => { const s = newState(); ensureRows(s); return s; };
   return { C, byId, create, load, save, layer, layerIndex, isGate, rockValue, maxHp, cell, isEmpty, lost, overhead, exposed, damage, damageAt, hitRate, rateAt,
     crit, critAt, tradeAt, gain, mileMult, genRate, passive, basePassive, depth, upgradeQuote, genQuote, buyUpgrade, buyGen, genVisible, hit,
-    powerCost, canPower, usePower, catchEvent, tick, offline, gemsFor, autoShare, perkCost, buyPerk, nextGem, buyBlue, wear, wearMega, area, burn, chainMult, complete, skeletons, look, isHeart, eggWanted, slack, wearPet, rebirth, goal, checkGoal, daily, questInfo, claimQuest, feat, claimFeat, rewards, heat, unseen, discover, rnd };
+    powerCost, canPower, usePower, catchEvent, tick, offline, gemsFor, autoShare, perkCost, buyPerk, nextGem, buyBlue, wear, wearMega, area, burn, chainMult, complete, skeletons, look, isHeart, slack, petValue, canEgg, openEgg, wearPet, rebirth, goal, checkGoal, daily, questInfo, claimQuest, feat, claimFeat, rewards, heat, unseen, discover, rnd };
 })();
 if (typeof module !== 'undefined') module.exports = Core;
