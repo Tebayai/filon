@@ -14,7 +14,7 @@ const Core = (() => {
     top: 0, front: -1, rows: [],   // rows[0] est la ligne « top »
     best: 0, goal: 0, gems: 0, perks: Object.fromEntries(C.perks.map(p => [p.id, 0])), runs: 0, bonusIn: C.events.first, eventIn: C.mineEvents.first, ev: null, seen: {},
     stats: { dug: 0, ores: 0, chests: 0, specials: 0, caught: 0, gens: 0, days: 0, bestChain: 0, jumps: 0 }, feats: Object.fromEntries(C.feats.map(f => [f.id, 0])), quest: null, login: { day: '', n: 0 },
-    blue: 0, own: { skins: { base: true }, picks: { base: true } }, wear: { skins: 'base', picks: 'base' },
+    blue: 0, paid: [], ads: { day: '', n: 0 }, own: { skins: { base: true }, picks: { base: true } }, wear: { skins: 'base', picks: 'base' },
     chain: 0, slip: 0, bones: Object.fromEntries(C.fossils.list.map(f => [f.id, Array(C.fossils.parts).fill(false)])), megas: {}, mega: null,
     fam: { own: {}, on: {}, free: 0, dry: 0 }, ended: 0, guards: {}, fight: null, world: C.worlds[0].id, parked: {}, // parked : partie en pause sur chaque autre monde, voir RUN
     time: 0, lastSeen: Date.now(), sound: true, auto: true,
@@ -584,6 +584,21 @@ const Core = (() => {
     s.gems -= n * C.blueRate; s.blue += n;
     return true;
   };
+  // Achat en argent réel : chaque reçu (token) ne donne ses diamants qu'une fois. Renvoie les diamants reçus.
+  const creditPack = (s, id, token, quantity = 1) => {
+    const p = byId(C.store.packs, id);
+    if (!p || !token || s.paid.includes(token)) return 0;
+    const n = p.blue * Math.max(1, Math.floor(quantity));
+    s.blue += n; s.paid = [...s.paid, token].slice(-50);
+    return n;
+  };
+  // Vidéos récompensées. s.ads : { day, n }, date de la dernière vidéo et nombre de vidéos ce jour-là.
+  const adsLeft = (s, today) => s.ads.day === today ? Math.max(0, C.store.ad.perDay - s.ads.n) : C.store.ad.perDay;
+  const rewardAd = (s, today) => {
+    if (!adsLeft(s, today)) return 0;
+    s.ads = { day: today, n: s.ads.day === today ? s.ads.n + 1 : 1 }; s.blue += C.store.ad.blue;
+    return C.store.ad.blue;
+  };
   const wear = (s, kind, id) => { // achète si besoin, puis équipe
     const x = byId(C[kind], id);
     if (!x) return null;
@@ -602,7 +617,7 @@ const Core = (() => {
   };
   const look = s => ({ skin: byId(C.skins, s.wear.skins), pick: byId(C.picks, s.wear.picks) });
   // Ce qui survit à un rebirth
-  const KEEP = ['gems', 'perks', 'blue', 'bonusIn', 'eventIn', 'own', 'wear', 'megas', 'mega', 'bones', 'fam', 'ended', 'world', 'parked', 'runs', 'best', 'seen', 'stats', 'guards', 'feats', 'quest', 'login', 'goal',
+  const KEEP = ['gems', 'perks', 'blue', 'paid', 'ads', 'bonusIn', 'eventIn', 'own', 'wear', 'megas', 'mega', 'bones', 'fam', 'ended', 'world', 'parked', 'runs', 'best', 'seen', 'stats', 'guards', 'feats', 'quest', 'login', 'goal',
     'sound', 'auto', 'time', 'blocks', 'crits', 'powersUsed', 'earned'];
   const rebirth = s => {
     const n = gemsFor(s);
@@ -775,6 +790,8 @@ const Core = (() => {
     for (const f of C.feats) s.feats[f.id] = Math.floor(num(d.feats?.[f.id], 0, f.tiers.length));
     if (/^\d{4}-\d\d-\d\d$/.test(d.quest?.day) && byId(C.daily.list, d.quest.id)) s.quest = { day: d.quest.day, id: d.quest.id, base: num(d.quest.base, 0, 1e9), claimed: d.quest.claimed === true };
     if (/^\d{4}-\d\d-\d\d$/.test(d.login?.day)) s.login = { day: d.login.day, n: Math.floor(num(d.login.n, 0, 1e6)) };
+    if (Array.isArray(d.paid)) s.paid = d.paid.filter(t => typeof t === 'string').slice(-50);
+    if (/^\d{4}-\d\d-\d\d$/.test(d.ads?.day)) s.ads = { day: d.ads.day, n: Math.floor(num(d.ads.n, 0, 1e6)) };
     s.blue = Math.floor(num(d.blue, 0, 1e9)); s.bonusIn = num(d.bonusIn, C.events.first, C.events.every[1]);
     s.eventIn = num(d.eventIn, C.mineEvents.first, C.mineEvents.every[1]); // un événement en cours n'est pas repris
     for (const kind of ['skins', 'picks']) for (const x of C[kind]) {
@@ -808,6 +825,6 @@ const Core = (() => {
   const create = () => { const s = newState(); ensureRows(s); return s; };
   return { C, byId, create, load, save, layer, layerIndex, isGate, rockValue, maxHp, cell, isEmpty, lost, overhead, exposed, damage, damageAt, hitRate, rateAt,
     crit, critAt, tradeAt, gain, mileMult, genRate, passive, basePassive, depth, upgradeQuote, genQuote, buyUpgrade, buyGen, genVisible, hit,
-    powerCost, canPower, usePower, catchEvent, mineEvent, startEvent, stepEvent, grabNugget, hitThief, guard, beaten, stepFight, tick, offline, gemsFor, autoShare, perkCost, buyPerk, nextGem, buyBlue, wear, wearMega, area, burn, chainMult, complete, skeletons, look, isHeart, slack, petValue, canEgg, openEgg, wearPet, rebirth, world, visit, unlocked, travel, goal, checkGoal, daily, questInfo, claimQuest, loginReady, loginDays, claimLogin, feat, claimFeat, rewards, heat, unseen, discover, rnd };
+    powerCost, canPower, usePower, catchEvent, mineEvent, startEvent, stepEvent, grabNugget, hitThief, guard, beaten, stepFight, tick, offline, gemsFor, autoShare, perkCost, buyPerk, nextGem, buyBlue, creditPack, adsLeft, rewardAd, wear, wearMega, area, burn, chainMult, complete, skeletons, look, isHeart, slack, petValue, canEgg, openEgg, wearPet, rebirth, world, visit, unlocked, travel, goal, checkGoal, daily, questInfo, claimQuest, loginReady, loginDays, claimLogin, feat, claimFeat, rewards, heat, unseen, discover, rnd };
 })();
 if (typeof module !== 'undefined') module.exports = Core;
