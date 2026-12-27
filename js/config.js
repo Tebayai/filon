@@ -126,6 +126,25 @@ const CONFIG = {
       { id: 'cadeau', name: 'Cadeau', duration: 0 },
     ],
   },
+  // Événements de la mine, un à la fois : secondes de jeu avant le tout premier, puis entre la fin d'un et le début du suivant.
+  // seconds : durée. c : couleur du bandeau. Gains { blocks, seconds } : blocs de roche + secondes de revenu passif.
+  mineEvents: {
+    first: 40, every: [45, 75],
+    list: [
+      // more : part de la roche proche changée en minerai au départ
+      { id: 'minerais', icon: 'chaine',   name: 'Minerais x2',      seconds: 20, c: '#2F7F5A', text: 'Minerais et coffres paient double', mult: 2, more: 0.2 },
+      // dmg : coups de pioche infligés aux voisins ; share : part de vie retirée au minimum, sauf aux dalles
+      { id: 'boum',     icon: 'dynamite', name: 'Blocs explosifs',  seconds: 15, c: '#C2353D', text: 'Casser un bloc fait tout sauter', dmg: 3, share: 0.4 },
+      // mult : valeur par rapport à un minerai moyen de cette profondeur ; rows : hauteur de la veine
+      { id: 'veine',    icon: 'orbloc',   name: 'Veine dorée',      seconds: 18, c: '#9A5B00', text: 'Casse l’or avant qu’il disparaisse', mult: 3, rows: 6 },
+      { id: 'pluie',    icon: 'pepite',   name: 'Pluie de pépites', seconds: 14, c: '#2A5DB8', text: 'Passe dessus pour les ramasser', gap: 0.6, gift: { blocks: 2, seconds: 2 } },
+      // share : part de vie perdue à chaque secousse, sans jamais descendre sous « floor »
+      { id: 'seisme',   icon: 'seisme',   name: 'Séisme',           seconds: 14, c: '#7A4A2E', text: 'La roche se fissure, fonce !', gap: 1.4, share: 0.2, floor: 0.1 },
+      // pace : part du rythme théorique du joueur à tenir pour réussir
+      { id: 'defi',     icon: 'cadence',  name: 'Défi éclair',      seconds: 20, c: '#7A35B0', text: 'Casse {n} blocs à temps', pace: 0.6, gift: { blocks: 25, seconds: 30 } },
+      { id: 'voleur',   icon: 'voleur',   name: 'Au voleur !',      seconds: 15, c: '#4A3F6B', text: 'Touche-le {n} fois', taps: 5, hit: { blocks: 2, seconds: 2 }, gift: { blocks: 15, seconds: 15 }, gems: 1 },
+    ],
+  },
   // Quête du jour : une par date, tirée dans cette liste. from : record minimal pour qu'elle puisse sortir.
   daily: {
     gems: 5,

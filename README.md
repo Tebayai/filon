@@ -1,6 +1,6 @@
 # Filon
 
-Un jeu de minage pour navigateur et Android. On reste appuyé sur un bloc, une taupe creuse, et plus on descend, plus la roche est dure et rapporte. L'argent gagné achète des améliorations, des pouvoirs et des générateurs passifs.
+Un jeu de minage pour navigateur et Android. On reste appuyé sur un bloc, une taupe creuse, et plus on descend, plus la roche est dure et rapporte. Toutes les minutes environ, un événement anime la mine : minerais x2, blocs explosifs, pluie de pépites... L'argent gagné achète des améliorations, des pouvoirs et des générateurs passifs.
 
 ## Jouer en local
 
@@ -17,6 +17,7 @@ Au clavier : flèches pour viser, espace pour creuser, `1` `2` pour les pouvoirs
 | `js/render.js` | Dessin de la mine (canvas) |
 | `js/ui.js` | Panneaux, commandes et boucle principale |
 | `js/events.js` | Bonus qui rebondissent à l'écran |
+| `js/drops.js` | Pépites et voleur des événements de la mine |
 | `js/audio.js` | Sons synthétisés |
 | `css/style.css` | Styles |
 | `fonts/` | Police Rubik (licence OFL), pour jouer hors connexion |

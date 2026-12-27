@@ -47,6 +47,16 @@
     o.em.style.transform = `scaleX(${q.n ? Math.min(1, S.money / q.cost) : 0})`;
     return ok;
   };
+  // Bandeau de l'événement en cours, à la place de l'objectif
+  const refreshEvent = () => {
+    const el = $('event'), v = S.ev; $('goal').hidden = !!v; el.hidden = !v; if (!v) return;
+    const e = Core.mineEvent(v.id);
+    if (el.dataset.id !== v.id) { el.dataset.id = v.id; el.style.setProperty('--c', e.c); $('eventIcon').innerHTML = icon(e.icon); set($('eventName'), e.name); }
+    set($('eventText'), e.text.replace('{n}', v.need));
+    set($('eventNum'), v.need ? `${v.n} / ${v.need}` : `${Math.ceil(v.left)} s`);
+    el.querySelector('.fill').style.transform = `scaleX(${Math.max(0, v.left / e.seconds)})`;
+    el.classList.toggle('late', v.left < 4);
+  };
   const refresh = () => {
     set($('money'), fmt(S.money)); set($('persec'), `+${fmt(Core.passive(S))} / s`);
     document.querySelector('.cash').classList.toggle('boost', S.active.piece > 0);
@@ -55,6 +65,7 @@
     on.forEach((e, i) => set($('boosts').children[i].lastChild, `${e.id === 'piece' ? 'Gains' : 'Cadence'} x${e.mult} : ${Math.ceil(S.active[e.id])} s`));
     set($('depth'), `${Core.depth(S)} m`); set($('layer'), Core.layer(S.front + 1).name);
     const o = Core.goal(S), have = Math.min(o.have(S), o.need);
+    refreshEvent();
     set($('goalText'), o.text); set($('goalNum'), `${have} / ${o.need}`);
     document.querySelector('#goal .fill').style.transform = `scaleX(${have / o.need})`;
 
@@ -154,6 +165,17 @@
         const soon = C.specials.find(x => x.at === e.row + C.layerSize && !S.seen[x.id]);
         // Une découverte prend toute la lumière : la prime passe alors en petit.
         toast(`${Core.layer(e.row).name} !`, `Prime : +${fmt(e.bonus)}${soon ? `. Quelque chose t’attend à ${soon.at} m…` : ''}`, !Core.unseen(S)); View.shake(12); play('win'); persist();
+      } else if (e.type === 'pop') { View.shake(5); View.burst(e.r, e.c, '#FFC531', 7, 1.7); View.burst(e.r, e.c, '#F2545B', 7, 1.7); play('pop'); }
+      else if (e.type === 'quake') { View.shake(13); for (let x = 0; x < C.cols; x++) View.burst(S.front - 1, x, Core.layer(S.front + 1).c, 3, .8); play('quake'); }
+      else if (e.type === 'eventStart') {
+        const x = Core.mineEvent(e.id);
+        toast(`${x.name}${/!$/.test(x.name) ? '' : ' !'}`, x.text.replace('{n}', e.need), true); View.shake(8); play('event'); Drops.start(e.id);
+      } else if (e.type === 'eventEnd') {
+        const x = Core.mineEvent(e.id), won = e.won >= 1 ? `+${fmt(e.won)}` : ''; Drops.clear();
+        if (e.id === 'defi') toast(e.ok ? 'Défi réussi !' : 'Défi raté', e.ok ? `+${fmt(e.amount)}` : 'Tu feras mieux au prochain', e.ok);
+        else if (e.id === 'voleur') toast(e.ok ? 'Voleur attrapé !' : 'Le voleur s’est enfui', e.ok ? `+${fmt(e.won)} et ${e.gems} gemme rose` : won, e.ok);
+        else toast(`${x.name} : terminé`, won);
+        if (e.ok && x.gift && e.id !== 'pluie') { View.flash(); play('win'); persist(); }
       } else if (e.type === 'power') toast(`${Core.byId(C.powers, e.id).name} offerte`);
     }
   };
@@ -163,6 +185,13 @@
     const got = Core.catchEvent(S, e.id);
     if (!e.duration) toast(`${e.name} !`, `+${fmt(got.amount)}`, true); // un bonus à durée s'affiche en bas, à côté des pouvoirs
     show(got.ev); Sound.play('win'); View.shake(6); refresh();
+  });
+
+  Drops.onNugget((x, y) => { const n = Core.grabNugget(S); if (!n) return; Drops.label(x, y, `+${fmt(n)}`); Sound.play('nugget'); });
+  Drops.onThief((x, y) => {
+    Sound.unlock();
+    const got = Core.hitThief(S); if (!got) return;
+    Drops.label(x, y, `+${fmt(got.amount)}`); Sound.play('crit'); View.shake(6); show(got.ev); refresh();
   });
 
   // --- Viser et creuser ---
@@ -281,7 +310,7 @@
     release(); dlg.className = ''; dlg.innerHTML = html; if (!dlg.open) dlg.showModal();
     dlg.onclick = e => { if (e.target === dlg) return dlg.close(); const a = e.target.closest('[data-a]')?.dataset.a; if (a === 'close') dlg.close(); else if (a) on[a]?.(); };
   };
-  const swap = s => { S = s; Core.daily(S, today()); Events.clear(); View.reset(); View.home(S); keyAim = null; target = null; Sound.set(S.sound); persist(); refresh(); };
+  const swap = s => { S = s; Core.daily(S, today()); Events.clear(); Drops.clear(); View.reset(); View.home(S); keyAim = null; target = null; Sound.set(S.sound); persist(); refresh(); };
   const menu = () => open(`<h2>Filon</h2>
     <dl><dt>Record</dt><dd>${S.best} m</dd><dt>Blocs cassés</dt><dd>${fmt(S.blocks)}</dd><dt>Argent gagné</dt><dd>${fmt(S.earned)}</dd><dt>Rebirths</dt><dd>${S.runs}</dd><dt>Gemmes roses</dt><dd>${fmt(S.gems)}</dd><dt>Diamants bleus</dt><dd>${fmt(S.blue)}</dd><dt>Temps de jeu</dt><dd>${span(S.time)}</dd></dl>
     <p>${storageOk ? `La partie s’enregistre toute seule ${app ? 'sur ce téléphone' : 'dans ce navigateur'}.` : `${app ? 'Ce téléphone' : 'Ce navigateur'} bloque l’enregistrement. Copie ton code avant de fermer.`}</p>
@@ -511,7 +540,9 @@
   const frame = now => {
     const dt = Math.min(1, Math.max(0, (now - last) / 1000)); last = now;
     Core.tick(S, dt); if (!dlg.open) { dig(Math.min(dt, .1)); const ev = Core.burn(S, Math.min(dt, .1)); if (ev.length) show(ev); }
-    Events.step(Math.min(dt, .05), !dlg.open && S.blocks >= 8, S); // pas pendant les tout premiers blocs
+    const playing = !dlg.open && S.blocks >= 8; // pas pendant les tout premiers blocs
+    Events.step(Math.min(dt, .05), playing, S, !!S.ev);
+    if (playing) { const ev = Core.stepEvent(S, Math.min(dt, .1), !!Events.now || !!$('disc')); if (ev.length) { show(ev); refresh(); } Drops.step(Math.min(dt, .05)); }
     if ((ui += dt) > .1) {
       ui = 0;
       const done = Core.checkGoal(S); if (done) { toast('Objectif atteint', `+${fmt(done.reward)}`); Sound.play('win'); }
@@ -540,7 +571,7 @@
     if (late) toast('Quête d’hier récupérée', `+${late} gemmes roses`);
     View.home(S); Sound.set(S.sound); setQty(1); persist(); welcome(away); hintEgg();
     last = performance.now(); requestAnimationFrame(frame);
-    if (location.hash === '#test') window.__filon = { get S() { return S; }, Events, View, Core, swap }; // pour les tests automatiques
+    if (location.hash === '#test') window.__filon = { get S() { return S; }, Events, Drops, View, Core, swap, start: id => { show(Core.startEvent(S, id)); refresh(); } }; // pour les tests automatiques
   };
   const hot = window.claude?.hot; // rechargement à chaud quand le jeu est hébergé sur claude.ai
   hot?.snapshot?.(() => ({ save: Core.save(S) }));

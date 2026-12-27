@@ -33,6 +33,10 @@ const Sound = (() => {
     turbo: () => { tone(330, 1320, .35, .05, 'triangle'); },
     ice: () => { puff(5000, .2, .16); [1760, 2093, 2637].forEach((f, i) => tone(f, f * .9, .14, .035, 'triangle', i * .05)); },
     discover: () => { puff(400, .5, .3); [392, 523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, f, .3, .06, 'triangle', .1 + i * .09)); },
+    event: () => { [392, 523, 659].forEach((f, i) => tone(f, f, .12, .06, 'square', i * .1)); tone(784, 784, .35, .06, 'square', .3); },
+    pop: () => { puff(420, .22, .4); tone(150, 50, .18, .09, 'sine'); },
+    quake: () => { puff(160, .7, .7); tone(60, 34, .6, .14, 'sine'); },
+    nugget: () => tone(880 + Math.random() * 120, 1500, .1, .05, 'triangle'),
     win: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, f, .16, .06, 'triangle', i * .08)),
   };
   return {

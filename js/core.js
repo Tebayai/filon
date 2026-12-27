@@ -11,7 +11,7 @@ const Core = (() => {
     active: {}, cool: {},          // secondes restantes
     seed: (Math.random() * 2 ** 31) | 0,
     top: 0, front: -1, rows: [],   // rows[0] est la ligne « top »
-    best: 0, goal: 0, gems: 0, perks: Object.fromEntries(C.perks.map(p => [p.id, 0])), runs: 0, bonusIn: C.events.first, seen: {},
+    best: 0, goal: 0, gems: 0, perks: Object.fromEntries(C.perks.map(p => [p.id, 0])), runs: 0, bonusIn: C.events.first, eventIn: C.mineEvents.first, ev: null, seen: {},
     stats: { dug: 0, ores: 0, chests: 0, specials: 0, caught: 0, gens: 0, days: 0, bestChain: 0 }, feats: Object.fromEntries(C.feats.map(f => [f.id, 0])), quest: null,
     blue: 0, own: { skins: { base: true }, picks: { base: true } }, wear: { skins: 'base', picks: 'base' },
     chain: 0, slip: 0, bones: Object.fromEntries(C.fossils.list.map(f => [f.id, Array(C.fossils.parts).fill(false)])), megas: {}, mega: null,
@@ -152,13 +152,14 @@ const Core = (() => {
 
   // --- Minage ---
   const heat = x => 1 + (C.heatMult - 1) * (x.h ?? C.heatSeconds) / C.heatSeconds;
-  const blast = (s, r, c, down, dmg, ev) => {
+  // share : part de vie retirée au minimum aux blocs, sauf aux dalles
+  const blast = (s, r, c, down, dmg, ev, share = 0) => {
     const level = s.front - 1;
-    ev.push({ type: 'boom', r, c });
+    ev.push({ type: share ? 'pop' : 'boom', r, c });
     for (let y = Math.max(r - 1, level); y <= r + down; y++) for (let x = c - 1; x <= c + 1; x++) {
       const k = cell(s, y, x);
       if (!k || k.hp <= 0) continue;
-      k.hp -= damage(s) * dmg;
+      k.hp -= Math.max(damage(s) * dmg, isGate(y) ? 0 : maxHp(y, k.t) * share);
       if (k.hp <= 1e-9) breakCell(s, y, x, ev);
     }
   };
@@ -189,13 +190,13 @@ const Core = (() => {
   };
   // combo : rang dans une plaque de givre qui éclate (0 = bloc cassé directement)
   const breakCell = (s, r, c, ev, combo = 0) => {
-    const x = cell(s, r, c), t = x.t, level = s.front - 1, sp = byId(C.specials, t);
+    const x = cell(s, r, c), t = x.t, level = s.front - 1, sp = byId(C.specials, t), gold = x.gold && t === 'roche';
     x.hp = 0; s.blocks++;
-    if (t === 'fossile') findBone(s, r, c, ev); else if (t === 'coffre') s.stats.chests++; else if (sp) s.stats.specials++; else if (t !== 'roche') s.stats.ores++;
+    if (t === 'fossile') findBone(s, r, c, ev); else if (t === 'coffre') s.stats.chests++; else if (sp) s.stats.specials++; else if (gold || t !== 'roche') s.stats.ores++;
     const ore = byId(C.ores, t);
-    const mult = t === 'coffre' ? C.chestMult : ore ? ore.mult : t === 'fossile' ? C.fossils.mult : t === 'magma' ? heat(x) : sp ? Math.min(C.comboMax, sp.mult + combo) : 1;
-    const amount = earn(s, rockValue(r) * mult * gain(s) * chainMult(s.chain) * (isGate(r) ? 3 : 1));
-    ev.push({ type: 'break', r, c, t, amount });
+    const mult = gold ? goldMult(r) : t === 'coffre' ? C.chestMult : ore ? ore.mult : t === 'fossile' ? C.fossils.mult : t === 'magma' ? heat(x) : sp ? Math.min(C.comboMax, sp.mult + combo) : 1;
+    const amount = earnEvent(s, rockValue(r) * mult * ((ore || t === 'coffre') && s.ev?.id === 'minerais' ? mineEvent('minerais').mult : 1) * gain(s) * chainMult(s.chain) * (isGate(r) ? 3 : 1));
+    ev.push({ type: 'break', r, c, t: gold ? 'or' : t, amount });
     if (t === 'coffre' && Math.random() < C.chestPowerChance) givePower(s, ev);
     if (r > s.front) {
       const from = s.front + 1;
@@ -277,6 +278,7 @@ const Core = (() => {
     for (const [y, z] of others) if (cell(s, y, z)?.hp > 0) strike(s, y, z, d, false, fx, false, ev);
     if (s.mega && zone.some(([y, z]) => cell(s, y, z)?.hp <= 0 && cell(s, y, z).zone === id)) collapse(s, id, ev);
     if (fx.includes('foudre') && Math.random() < C.fx.boltChance) bolt(s, r, c, ev);
+    if (!(cell(s, r, c)?.hp > 0)) burstEvent(s, r, c, ev);
     return ev;
   };
   // Un coup sur un bloc, avec les effets de la méga pioche. aimed : bloc visé par le joueur, le seul qui compte pour la chaîne.
@@ -292,7 +294,7 @@ const Core = (() => {
     if (fx.includes('feu')) x.burn = C.fx.burnSeconds;
     if (x.hp <= 1e-9) finish(s, r, c, aimed, ev);
   };
-  const finish = (s, r, c, aimed, ev) => { if (aimed) chainStep(s, cell(s, r, c).t, r, c, ev); breakCell(s, r, c, ev); };
+  const finish = (s, r, c, aimed, ev) => { const x = cell(s, r, c); if (aimed) chainStep(s, x.gold ? 'or' : x.t, r, c, ev); breakCell(s, r, c, ev); };
   // Méga pioche : dès qu'un bloc de la zone casse, le reste suit, pour ne perdre aucun minerai.
   // Une dalle ne tombe avec le reste que si c'est elle que le joueur vise.
   const collapse = (s, id, ev) => {
@@ -322,7 +324,7 @@ const Core = (() => {
     for (const [r, c, x] of lit) {
       if (x.hp <= 0) continue; // déjà emporté par un voisin
       x.hp -= damage(s) * C.fx.burn * Math.min(dt, x.burn); x.burn -= dt;
-      if (x.hp <= 1e-9) { finish(s, r, c, x.aim, ev); if (x.zone) collapse(s, x.zone, ev); }
+      if (x.hp <= 1e-9) { finish(s, r, c, x.aim, ev); if (x.zone) collapse(s, x.zone, ev); if (x.aim) burstEvent(s, r, c, ev); }
     }
     return ev;
   };
@@ -346,13 +348,80 @@ const Core = (() => {
     return ev;
   };
 
+  // Valeur d'un cadeau { blocks, seconds } pour l'avancée du joueur
+  const giftOf = (s, { blocks, seconds }) => rockValue(depth(s)) * blocks * tradeAt(s.up.negoce) * gainPerk(s) + basePassive(s) * seconds;
+
+  // --- Événements de la mine ---
+  // s.ev : événement en cours { id, left, won, n, need, wait }. won : argent gagné pendant l'événement ; n sur need : avancée du joueur.
+  const mineEvent = id => byId(C.mineEvents.list, id);
+  const earnEvent = (s, x) => { if (s.ev) s.ev.won += x; return earn(s, x); };
+  const goldMult = r => {
+    const list = C.ores.filter(o => o.from <= r);
+    return mineEvent('veine').mult * list.reduce((a, o) => a + o.w * o.mult, 0) / list.reduce((a, o) => a + o.w, 0);
+  };
+  const burstEvent = (s, r, c, ev) => { if (s.ev?.id === 'boum') { const e = mineEvent('boum'); blast(s, r, c, 1, e.dmg, ev, e.share); } };
+  // Nombre de blocs du défi, selon la force du joueur et la roche où il se trouve
+  const challenge = (s, e) => {
+    const hits = Math.ceil(rockHp(s.front + 3) / damage(s)), m = byId(C.megas, s.mega);
+    return Math.max(2, Math.min(80, Math.round(e.seconds * e.pace * Math.min(6, rateAt(s.up.cadence, s) / hits) * (m ? Math.sqrt(m.w * m.h) : 1))));
+  };
+  const recent = []; // les derniers événements ne reviennent pas tout de suite
+  const startEvent = (s, id) => {
+    const pool = C.mineEvents.list.filter(x => !recent.includes(x.id)), e = mineEvent(id) || pool[Math.floor(Math.random() * pool.length)];
+    recent.push(e.id); if (recent.length > 3) recent.shift();
+    const [a, b] = C.mineEvents.every;
+    s.eventIn = a + Math.random() * (b - a);
+    s.ev = { id: e.id, left: e.seconds, won: 0, n: 0, need: e.id === 'defi' ? challenge(s, e) : e.taps || 0, wait: 0, from: s.blocks };
+    const top = Math.max(0, s.front), each = (rows, f) => { for (let r = top; r < top + rows; r++) if (!isGate(r)) f(r); };
+    const soft = (r, c) => { const x = cell(s, r, c); return x && x.hp > 0 && x.t === 'roche' ? x : null; };
+    if (e.id === 'minerais') each(8, r => { for (let c = 0; c < C.cols; c++) { const x = soft(r, c); if (x && Math.random() < e.more) { x.t = pickOre(r, Math.random()); x.hp *= C.oreHp; } } });
+    if (e.id === 'veine') { // deux blocs de large, qui serpentent vers le bas
+      let c = Math.floor(Math.random() * (C.cols - 1));
+      each(e.rows, r => { for (const z of [c, c + 1]) { const x = soft(r, z); if (x) x.gold = true; } c = Math.max(0, Math.min(C.cols - 2, c + (Math.random() < .5 ? -1 : 1))); });
+    }
+    return [{ type: 'eventStart', id: e.id, need: s.ev.need }];
+  };
+  const endEvent = (s, ok) => {
+    const { id, won } = s.ev;
+    if (id === 'veine') for (const row of s.rows) for (const x of row) delete x.gold;
+    s.ev = null;
+    return { type: 'eventEnd', id, won, ok };
+  };
+  // hold : vrai quand le prochain événement doit attendre (un bonus est déjà à l'écran). Ne pas appeler pendant une pause.
+  const stepEvent = (s, dt, hold) => {
+    if (!s.ev) return !hold && (s.eventIn -= dt) <= 0 ? startEvent(s) : [];
+    const e = mineEvent(s.ev.id), ev = [];
+    s.ev.left -= dt;
+    if (e.id === 'seisme' && (s.ev.wait -= dt) <= 0) {
+      s.ev.wait += e.gap;
+      for (let r = Math.max(s.top, s.front - 1); r <= s.front + 3; r++) for (let c = 0; c < C.cols; c++) {
+        const x = cell(s, r, c);
+        if (x && x.hp > 0 && !isHeart(r)) { const m = maxHp(r, x.t); x.hp = Math.min(x.hp, Math.max(x.hp - m * e.share, m * e.floor)); }
+      }
+      ev.push({ type: 'quake' });
+    }
+    if (e.id === 'defi') {
+      s.ev.n = Math.min(s.ev.need, s.blocks - s.ev.from);
+      if (s.ev.n >= s.ev.need) { const amount = earnEvent(s, giftOf(s, e.gift)); givePower(s, ev); ev.push({ ...endEvent(s, true), amount }); return ev; }
+    }
+    if (s.ev.left <= 0) ev.push(endEvent(s, !['defi', 'voleur'].includes(e.id)));
+    return ev;
+  };
+  const grabNugget = s => s.ev?.id === 'pluie' ? earnEvent(s, giftOf(s, mineEvent('pluie').gift)) : 0;
+  // Un coup sur le voleur. Au dernier, il lâche tout son butin.
+  const hitThief = s => {
+    if (s.ev?.id !== 'voleur') return null;
+    const e = mineEvent('voleur'), last = ++s.ev.n >= s.ev.need, amount = earnEvent(s, giftOf(s, last ? e.gift : e.hit));
+    if (last) s.gems += e.gems;
+    return { amount, ev: last ? [{ ...endEvent(s, true), amount, gems: e.gems }] : [] };
+  };
+
   // --- Bonus attrapés à l'écran ---
   const catchEvent = (s, id) => {
     const e = byId(C.events.list, id), ev = [];
     s.stats.caught++;
     if (e.duration) { s.active[id] = e.duration; return { text: e.text, ev }; }
-    const { blocks, seconds } = C.events.gift;
-    const amount = earn(s, rockValue(depth(s)) * blocks * tradeAt(s.up.negoce) * gainPerk(s) + basePassive(s) * seconds);
+    const amount = earn(s, giftOf(s, C.events.gift));
     givePower(s, ev);
     return { amount, ev };
   };
@@ -421,7 +490,7 @@ const Core = (() => {
   };
   const look = s => ({ skin: byId(C.skins, s.wear.skins), pick: byId(C.picks, s.wear.picks) });
   // Ce qui survit à un rebirth
-  const KEEP = ['gems', 'perks', 'blue', 'bonusIn', 'own', 'wear', 'megas', 'mega', 'bones', 'fam', 'ended', 'runs', 'best', 'seen', 'stats', 'feats', 'quest', 'goal',
+  const KEEP = ['gems', 'perks', 'blue', 'bonusIn', 'eventIn', 'own', 'wear', 'megas', 'mega', 'bones', 'fam', 'ended', 'runs', 'best', 'seen', 'stats', 'feats', 'quest', 'goal',
     'sound', 'auto', 'time', 'blocks', 'crits', 'powersUsed', 'earned'];
   const rebirth = s => {
     const n = gemsFor(depth(s));
@@ -518,6 +587,7 @@ const Core = (() => {
     for (const f of C.feats) s.feats[f.id] = Math.floor(num(d.feats?.[f.id], 0, f.tiers.length));
     if (/^\d{4}-\d\d-\d\d$/.test(d.quest?.day) && byId(C.daily.list, d.quest.id)) s.quest = { day: d.quest.day, id: d.quest.id, base: num(d.quest.base, 0, 1e9), claimed: d.quest.claimed === true };
     s.blue = Math.floor(num(d.blue, 0, 1e9)); s.bonusIn = num(d.bonusIn, C.events.first, C.events.every[1]);
+    s.eventIn = num(d.eventIn, C.mineEvents.first, C.mineEvents.every[1]); // un événement en cours n'est pas repris
     for (const kind of ['skins', 'picks']) for (const x of C[kind]) {
       if (d.own?.[kind]?.[x.id] === true) s.own[kind][x.id] = true;
       if (d.wear?.[kind] === x.id && s.own[kind][x.id]) s.wear[kind] = x.id;
@@ -564,6 +634,6 @@ const Core = (() => {
   const create = () => { const s = newState(); ensureRows(s); return s; };
   return { C, byId, create, load, save, layer, layerIndex, isGate, rockValue, maxHp, cell, isEmpty, lost, overhead, exposed, damage, damageAt, hitRate, rateAt,
     crit, critAt, tradeAt, gain, mileMult, genRate, passive, basePassive, depth, upgradeQuote, genQuote, buyUpgrade, buyGen, genVisible, hit,
-    powerCost, canPower, usePower, catchEvent, tick, offline, gemsFor, autoShare, perkCost, buyPerk, nextGem, buyBlue, wear, wearMega, area, burn, chainMult, complete, skeletons, look, isHeart, slack, petValue, canEgg, openEgg, wearPet, rebirth, goal, checkGoal, daily, questInfo, claimQuest, feat, claimFeat, rewards, heat, unseen, discover, rnd };
+    powerCost, canPower, usePower, catchEvent, mineEvent, startEvent, stepEvent, grabNugget, hitThief, tick, offline, gemsFor, autoShare, perkCost, buyPerk, nextGem, buyBlue, wear, wearMega, area, burn, chainMult, complete, skeletons, look, isHeart, slack, petValue, canEgg, openEgg, wearPet, rebirth, goal, checkGoal, daily, questInfo, claimQuest, feat, claimFeat, rewards, heat, unseen, discover, rnd };
 })();
 if (typeof module !== 'undefined') module.exports = Core;
