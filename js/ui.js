@@ -14,7 +14,11 @@
   const pct = n => `${Math.round(n * 100)} %`;
   const span = s => s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.floor(s % 3600 / 60)} min` : s >= 60 ? `${Math.floor(s / 60)} min` : `${Math.floor(s)} s`;
   const app = window.Capacitor?.Plugins?.App; // seulement dans l'application Android
+  const about = sp => sp.text.replace('{n}', sp.id === 'alien' ? C.alien.taps : C.drill); // texte d'une surprise
+  // N'écrivent que ce qui change : l'interface est rafraîchie 10 fois par seconde.
   const set = (el, v) => { if (el.textContent !== v) el.textContent = v; };
+  const attr = (el, k, v) => { if (el.getAttribute(k) !== String(v)) el.setAttribute(k, v); };
+  const hide = (el, v) => { if (el.hidden !== v) el.hidden = v; };
 
   let S, want = 1, pointer = null, keyAim = null, keyDig = false, target = null, acc = 0, idle = 0, robot = false, storageOk = true;
 
@@ -42,14 +46,14 @@
   };
   const priceTag = (o, q) => {
     const ok = q.n > 0 && S.money >= q.cost;
-    o.el.classList.toggle('ok', ok); o.el.setAttribute('aria-disabled', !ok);
+    o.el.classList.toggle('ok', ok); attr(o.el, 'aria-disabled', !ok);
     set(o.price, q.n ? fmt(q.cost) : 'Max'); set(o.small, q.n > 1 ? `x${q.n}` : '');
     o.em.style.transform = `scaleX(${q.n ? Math.min(1, S.money / q.cost) : 0})`;
     return ok;
   };
   // Bandeau de l'événement en cours, à la place de l'objectif
   const refreshEvent = () => {
-    const el = $('event'), v = S.ev; $('goal').hidden = !!v; el.hidden = !v; if (!v) return;
+    const el = $('event'), v = S.ev; hide($('goal'), !!v); hide(el, !v); if (!v) return;
     const e = Core.mineEvent(v.id);
     if (el.dataset.id !== v.id) { el.dataset.id = v.id; el.style.setProperty('--c', e.c); $('eventIcon').innerHTML = icon(e.icon); set($('eventName'), e.name); }
     set($('eventText'), e.text.replace('{n}', v.need));
@@ -57,20 +61,23 @@
     el.querySelector('.fill').style.transform = `scaleX(${Math.max(0, v.left / e.seconds)})`;
     el.classList.toggle('late', v.left < 4);
   };
+  const newWorld = () => C.worlds.find(w => Core.unlocked(S, w.id) && !Core.visit(S, w.id)); // monde ouvert, pas encore visité
   const refresh = () => {
     set($('money'), fmt(S.money)); set($('persec'), `+${fmt(Core.passive(S))} / s`);
     document.querySelector('.cash').classList.toggle('boost', S.active.piece > 0);
     const on = C.events.list.filter(e => S.active[e.id] > 0), key = on.map(e => e.id).join();
     if ($('boosts').dataset.key !== key) { $('boosts').dataset.key = key; $('boosts').innerHTML = on.map(e => `<span>${icon('ev-' + e.id)}<b></b></span>`).join(''); }
     on.forEach((e, i) => set($('boosts').children[i].lastChild, `${e.id === 'piece' ? 'Gains' : 'Cadence'} x${e.mult} : ${Math.ceil(S.active[e.id])} s`));
-    set($('depth'), `${Core.depth(S)} m`); set($('layer'), Core.layer(S.front + 1).name);
+    set($('depth'), `${Core.depth(S)} m`); set($('layer'), Core.layer(S, S.front + 1).name);
+    attr($('worldIcon'), 'href', S.world === 'lune' ? '#i-lune' : '#i-monde');
+    $('mapBtn').classList.toggle('dot', !!newWorld());
     const o = Core.goal(S), have = Math.min(o.have(S), o.need);
     refreshEvent();
     set($('goalText'), o.text); set($('goalNum'), `${have} / ${o.need}`);
     document.querySelector('#goal .fill').style.transform = `scaleX(${have / o.need})`;
 
-    const auto = $('autoBtn'); auto.hidden = !S.perks.auto; $('powers').classList.toggle('three', !auto.hidden);
-    auto.classList.toggle('on', S.auto); auto.setAttribute('aria-pressed', S.auto); auto.setAttribute('aria-label', 'Minage auto'); set(auto.lastChild, S.auto ? 'Activé' : 'Coupé');
+    const auto = $('autoBtn'); hide(auto, !S.perks.auto); $('powers').classList.toggle('three', !auto.hidden);
+    auto.classList.toggle('on', S.auto); attr(auto, 'aria-pressed', S.auto); attr(auto, 'aria-label', 'Minage auto'); set(auto.lastChild, S.auto ? 'Activé' : 'Coupé');
 
     let any = false;
     for (const r of upRows) {
@@ -82,7 +89,7 @@
     any = false; let next = null;
     for (const r of genRows) {
       const n = S.gen[r.x.id], vis = Core.genVisible(S, r.x);
-      r.el.hidden = !vis; r.el.style.display = vis ? '' : 'none';
+      hide(r.el, !vis); r.el.style.display = vis ? '' : 'none';
       if (!vis) { next ??= r.x; continue; }
       const q = Core.genQuote(S, r.x.id, want);
       any = priceTag(r, q) || any;
@@ -94,14 +101,14 @@
     $('tab-gen').classList.toggle('dot', any);
     $('genLock').style.display = next ? '' : 'none';
     if (next) set($('genLock'), `${next.name} : à découvrir à ${next.from} m`);
-    const sh = Core.gemsFor(Core.depth(S));
+    const sh = Core.gemsFor(S);
     set($('presBtn').querySelector('.fx'), sh ? `Rebirth : +${fmt(sh)} gemmes` : `Rebirth à ${C.rebirth.depth} m`);
     $('shopBtn').classList.toggle('dot', C.perks.some(p => { const k = Core.perkCost(S, p.id); return k !== null && k <= S.gems; }));
 
     $('questBtn').classList.toggle('dot', Core.rewards(S) + S.fam.free > 0 || Core.loginReady(S, today()));
     for (const { p, el, cd, stock, cost } of powEls) {
       const a = S.active[p.id] || 0, k = S.cool[p.id] || 0, ok = Core.canPower(S, p.id);
-      el.classList.toggle('ok', ok && !a); el.classList.toggle('on', a > 0); el.classList.toggle('wait', a > 0 || k > 0); el.setAttribute('aria-disabled', !ok);
+      el.classList.toggle('ok', ok && !a); el.classList.toggle('on', a > 0); el.classList.toggle('wait', a > 0 || k > 0); attr(el, 'aria-disabled', !ok);
       set(stock, S.stock[p.id] ? String(S.stock[p.id]) : '');
       set(cost, a ? `${Math.ceil(a)} s` : k ? `${Math.ceil(k)} s` : S.stock[p.id] ? 'Gratuit' : fmt(Core.powerCost(S, p.id)));
       cd.style.transform = `scaleY(${a ? 0 : k / p.cooldown})`;
@@ -128,7 +135,7 @@
     View.flash(); View.shake(14); Sound.play('discover'); persist();
   };
 
-  const reveal = sp => card('Découverte !', sp.name, sp.text, el => View.portrait(el, sp.id));
+  const reveal = sp => card('Découverte !', sp.name, about(sp), el => View.portrait(el, sp.id));
 
   // --- Effets des événements du jeu ---
   const times = n => `x${String(n).replace('.', ',')}`;
@@ -138,12 +145,12 @@
     const heard = new Set(), play = (n, arg) => { if (!heard.has(n)) { heard.add(n); Sound.play(n, arg); } }; // une méga pioche casse plusieurs blocs : un seul son de chaque
     for (const e of ev) {
       if (e.type === 'hit') {
-        View.burst(e.r, e.c, Core.layer(e.r).c, e.crit ? 7 : 2); for (const f of glow) View.burst(e.r, e.c, f, 1, 1.4);
+        View.burst(e.r, e.c, Core.layer(S, e.r).c, e.crit ? 7 : 2); for (const f of glow) View.burst(e.r, e.c, f, 1, 1.4);
         if (e.crit) { View.text(e.r, e.c, `${fmt(e.d)} !`, '#FF7A80', 20); View.shake(5); }
         play(e.crit ? 'crit' : 'hit');
       } else if (e.type === 'break') {
         const o = Core.byId(C.ores, e.t), sp = Core.byId(C.specials, e.t), rich = o || sp || e.t === 'coffre';
-        View.burst(e.r, e.c, Core.layer(e.r).c, 9); if (rich) View.burst(e.r, e.c, o ? o.c : '#FFC531', 12, 1.3);
+        View.burst(e.r, e.c, Core.layer(S, e.r).c, 9); if (rich) View.burst(e.r, e.c, o ? o.c : '#FFC531', 12, 1.3);
         View.text(e.r, e.c, `+${fmt(e.amount)}`, rich ? '#FFC531' : '#fff', rich ? 23 : 17, rich ? 1 : .7);
         if (e.t === 'coffre') { toast('Coffre trouvé', `+${fmt(e.amount)}`); play('win'); } else play(e.t === 'givre' ? 'ice' : o ? 'ore' : 'rock', S.chain);
       } else if (e.type === 'chain') {
@@ -159,14 +166,19 @@
       else if (e.type === 'bolt') { View.bolt(e.r, e.c); View.burst(e.r, e.c, '#FFE27A', 9, 1.6); View.shake(4); play('bolt'); }
       else if (e.type === 'boom') { View.shake(16); for (let x = -1; x < 2; x++) for (let y = 0; y < 2; y++) View.burst(e.r + y, e.c + x, x ? '#FFC531' : '#F2545B', 12, 2); play('boom'); }
       else if (e.type === 'geode') { for (let x = -1; x < 2; x++) for (let y = -1; y < 2; y++) View.burst(e.r + y, e.c + x, x ? '#A483D1' : '#D9C6F2', 6, 1.2); View.shake(7); play('win'); }
+      else if (e.type === 'drill') { for (let y = e.r; y <= e.to; y++) View.burst(y, e.c, y % 2 ? '#FFC531' : '#FF9A2E', 10, 1.6); View.shake(16); play('boom'); }
+      else if (e.type === 'air') { View.burst(e.r, e.c, '#BDEBF8', 18, 1.5); View.text(e.r - .5, e.c, 'Pouvoirs prêts !', '#B9E6F7', 24, 1.3); play('turbo'); }
+      else if (e.type === 'echo') { for (let x = 0; x < C.cols; x++) View.burst(e.r, x, '#C9FFF0', 5, 1.4); View.flash(); View.shake(9); play('ice'); }
+      else if (e.type === 'hop') { for (const [y, x] of [[e.r, e.c], e.to]) View.burst(y, x, '#8BE05A', 9, 1.2); View.text(e.to[0] - .5, e.to[1], e.left > 1 ? `Encore ${e.left} !` : 'Encore une fois !', '#D6FFB0', 21, 1.1); play('nugget'); }
+      else if (e.type === 'caught') { View.burst(e.r, e.c, '#8BE05A', 18, 1.6); toast('Alien attrapé !', `+${e.gems} gemme rose`); play('win'); }
       else if (e.type === 'turbo') { View.burst(e.r, e.c, '#F2545B', 16, 1.6); View.text(e.r - .5, e.c, 'Turbo !', '#FF7A80', 26, 1.2); play('turbo'); }
       else if (e.type === 'combo') { View.text(e.r - .6, e.c, `Combo x${e.n}`, '#B9E6F7', 26, 1.3); View.shake(4 + e.n); }
       else if (e.type === 'layer') {
-        const soon = C.specials.find(x => x.at === e.row + C.layerSize && !S.seen[x.id]);
+        const soon = C.specials.find(x => (x.on || C.worlds[0].id) === S.world && x.at === e.row + C.layerSize && !S.seen[x.id]);
         // Une découverte prend toute la lumière : la prime passe alors en petit.
-        toast(`${Core.layer(e.row).name} !`, `Prime : +${fmt(e.bonus)}${soon ? `. Quelque chose t’attend à ${soon.at} m…` : ''}`, !Core.unseen(S)); View.shake(12); play('win'); persist();
+        toast(`${Core.layer(S, e.row).name} !`, `Prime : +${fmt(e.bonus)}${soon ? `. Quelque chose t’attend à ${soon.at} m…` : ''}`, !Core.unseen(S)); View.shake(12); play('win'); persist();
       } else if (e.type === 'pop') { View.shake(5); View.burst(e.r, e.c, '#FFC531', 7, 1.7); View.burst(e.r, e.c, '#F2545B', 7, 1.7); play('pop'); }
-      else if (e.type === 'quake') { View.shake(13); for (let x = 0; x < C.cols; x++) View.burst(S.front - 1, x, Core.layer(S.front + 1).c, 3, .8); play('quake'); }
+      else if (e.type === 'quake') { View.shake(13); for (let x = 0; x < C.cols; x++) View.burst(S.front - 1, x, Core.layer(S, S.front + 1).c, 3, .8); play('quake'); }
       else if (e.type === 'eventStart') {
         const x = Core.mineEvent(e.id);
         toast(`${x.name}${/!$/.test(x.name) ? '' : ' !'}`, x.text.replace('{n}', e.need), true); View.shake(8); play('event'); Drops.start(e.id);
@@ -208,7 +220,7 @@
     Sound.unlock(); pointer = { id: e.pointerId, ...at(e) }; keyAim = null; acc = Math.max(acc, 1);
     const q = View.cellAt(pointer.x, pointer.y), x = Core.cell(S, q.r, q.c);
     if (x && x.hp > 0 && performance.now() - warned > 2500) {
-      const tip = Core.lost(S, q.r) ? ['Trop tard', 'La taupe ne remonte jamais'] : Core.overhead(S, q.r) && !Core.exposed(S, q.r, q.c) ? ['Pas encore', 'Place d’abord la taupe juste dessous'] : null;
+      const tip = Core.lost(S, q.r) ? ['Trop tard', Core.world(S).reach > 1 ? `Elle ne saute qu’à ${Core.world(S).reach} blocs de haut` : 'La taupe ne remonte jamais'] : Core.overhead(S, q.r) && !Core.exposed(S, q.r, q.c) ? ['Pas encore', 'Dégage d’abord la place juste dessous'] : null;
       if (tip) { warned = performance.now(); toast(...tip); }
     }
     try { cv.setPointerCapture(e.pointerId); } catch { /* pointeur déjà relâché */ }
@@ -235,7 +247,7 @@
     if (ARROWS[e.key]) {
       e.preventDefault(); idle = 0;
       const from = keyAim || defaultAim(), [dr, dc] = ARROWS[e.key];
-      keyAim = { r: Math.max(S.front - 1, 0, Math.min(S.front + 3, from.r + dr)), c: Math.max(0, Math.min(C.cols - 1, from.c + dc)) };
+      keyAim = { r: Math.max(S.front - Core.world(S).reach, 0, Math.min(S.front + 3, from.r + dr)), c: Math.max(0, Math.min(C.cols - 1, from.c + dc)) };
     } else if (e.key === ' ') { e.preventDefault(); Sound.unlock(); keyDig = true; keyAim ??= defaultAim(); }
   });
   addEventListener('keyup', e => { if (e.key === ' ') keyDig = false; });
@@ -312,12 +324,12 @@
   };
   const swap = s => { S = s; Core.daily(S, today()); Events.clear(); Drops.clear(); View.reset(); View.home(S); keyAim = null; target = null; Sound.set(S.sound); persist(); refresh(); };
   const menu = () => open(`<h2>Filon</h2>
-    <dl><dt>Record</dt><dd>${S.best} m</dd><dt>Blocs cassés</dt><dd>${fmt(S.blocks)}</dd><dt>Argent gagné</dt><dd>${fmt(S.earned)}</dd><dt>Rebirths</dt><dd>${S.runs}</dd><dt>Gemmes roses</dt><dd>${fmt(S.gems)}</dd><dt>Diamants bleus</dt><dd>${fmt(S.blue)}</dd><dt>Temps de jeu</dt><dd>${span(S.time)}</dd></dl>
+    <dl>${C.worlds.map(w => [w, Core.visit(S, w.id)]).filter(x => x[1]).map(([w, v]) => `<dt>Record sur ${w.name.replace('La', 'la')}</dt><dd>${v.best} m</dd>`).join('')}<dt>Blocs cassés</dt><dd>${fmt(S.blocks)}</dd><dt>Argent gagné</dt><dd>${fmt(S.earned)}</dd><dt>Rebirths</dt><dd>${S.runs}</dd><dt>Gemmes roses</dt><dd>${fmt(S.gems)}</dd><dt>Diamants bleus</dt><dd>${fmt(S.blue)}</dd><dt>Temps de jeu</dt><dd>${span(S.time)}</dd></dl>
     <p>${storageOk ? `La partie s’enregistre toute seule ${app ? 'sur ce téléphone' : 'dans ce navigateur'}.` : `${app ? 'Ce téléphone' : 'Ce navigateur'} bloque l’enregistrement. Copie ton code avant de fermer.`}</p>
     <div class="row"><button class="btn main" data-a="close">Continuer</button><button class="btn" data-a="book">Carnet de découvertes : ${C.specials.filter(x => S.seen[x.id]).length} / ${C.specials.length}</button><button class="btn" data-a="snd">Son : ${S.sound ? 'activé' : 'coupé'}</button><button class="btn" data-a="code">Copier ou charger une partie</button><button class="btn bad" data-a="wipe">Tout effacer</button></div>`,
     { snd: () => { S.sound = !S.sound; Sound.set(S.sound); persist(); menu(); }, code: codes, wipe, book });
   const book = () => {
-    open(`<h2>Carnet de découvertes</h2><ul id="book">${C.specials.map(x => S.seen[x.id] ? `<li><canvas data-id="${x.id}"></canvas><span><b>${x.name}</b>${x.text}</span></li>` : `<li class="no"><canvas data-id="${x.id}"></canvas><span><b>???</b>À découvrir à ${x.at} m</span></li>`).join('')}</ul><button class="btn main" data-a="back">Retour</button>`, { back: menu });
+    open(`<h2>Carnet de découvertes</h2><ul id="book">${C.specials.map(x => S.seen[x.id] ? `<li><canvas data-id="${x.id}"></canvas><span><b>${x.name}</b>${about(x)}</span></li>` : `<li class="no"><canvas data-id="${x.id}"></canvas><span><b>???</b>À découvrir à ${x.at} m${x.on ? ' sur la Lune' : ''}</span></li>`).join('')}</ul><button class="btn main" data-a="back">Retour</button>`, { back: menu });
     dlg.querySelectorAll('canvas').forEach(el => View.portrait(el, el.dataset.id));
   };
   const codes = () => {
@@ -337,9 +349,9 @@
   // --- Boutique ---
   const perkText = (p, n) => p.id === 'auto' ? `${Math.round(Core.autoShare(S, n) * 100)} % ${p.text}` : p.id === 'depart' ? `+${n * p.step} ${p.text}` : `+${Math.round(n * p.step * 100)} % ${p.text}`;
   const gemShop = () => {
-    const d = Core.depth(S), n = Core.gemsFor(d), from = Math.min(1, d / C.rebirth.depth);
+    const d = Core.depth(S), n = Core.gemsFor(S), from = Math.min(1, d / C.rebirth.depth);
     return (n
-      ? `<div class="rebirth"><strong>Rebirth : +${fmt(n)} gemmes</strong><p>Tu en es à ${d} m. Prochaine gemme à ${Core.nextGem(d)} m.</p><button class="btn pink" data-a="ask">Faire un rebirth</button></div>`
+      ? `<div class="rebirth"><strong>Rebirth : +${fmt(n)} gemmes</strong><p>Tu en es à ${d} m. Prochaine gemme à ${Core.nextGem(S)} m.</p><button class="btn pink" data-a="ask">Faire un rebirth</button></div>`
       : `<div class="rebirth"><strong>Rebirth à ${C.rebirth.depth} m</strong><p>Repars de la surface et gagne des gemmes roses pour acheter des bonus qui restent pour toujours, comme le minage auto.</p><span class="bar"><i style="transform:scaleX(${from})"></i></span></div>`) +
       `<button class="item perk own eggline" data-a="eggs">${icon('oeuf')}<span><strong>Familiers</strong><span class="fx">Ouvre des œufs et tourne la roue</span></span><span class="buy">Voir</span></button>
       <div class="perks">${C.perks.map(p => {
@@ -354,7 +366,7 @@
       <div class="perks">${offers.map(n => { const ok = n <= most;
         return `<button class="item perk${ok ? ' ok' : ''}" data-blue="${n}" aria-disabled="${!ok}">${icon('diamant')}<span><strong>${fmt(n)} diamant${n > 1 ? 's bleus' : ' bleu'}</strong><span class="fx">${n === most && n !== 1 && n !== 5 ? 'Tout échanger' : ok ? 'Échanger' : `Il te manque ${fmt(n * C.blueRate - S.gems)} gemmes`}</span></span><span class="buy num">${icon('gemme')}${fmt(n * C.blueRate)}</span></button>`; }).join('')}</div>`;
   };
-  const styleShop = () => [['skins', 'Couleurs de taupe'], ['picks', 'Couleurs de pioche']].map(([kind, title]) => `<h3>${title}</h3><div class="looks">${C[kind].filter(x => !x.bones || S.own[kind][x.id]).map(x => {
+  const styleShop = () => [['skins', 'Couleurs de taupe'], ['picks', 'Couleurs de pioche']].map(([kind, title]) => `<h3>${title}</h3><div class="looks">${C[kind].filter(x => !(x.bones || x.gift) || S.own[kind][x.id]).map(x => {
     const own = S.own[kind][x.id], on = S.wear[kind] === x.id, ok = own || S.blue >= x.cost;
     return `<button class="look${on ? ' on' : ok ? ' ok' : ''}" data-kind="${kind}" data-look="${x.id}" aria-pressed="${on}" aria-disabled="${!ok}"><canvas></canvas><b>${x.name}</b><span class="num">${on ? 'Portée' : own ? 'Porter' : icon('diamant') + x.cost}</span></button>`;
   }).join('')}</div>`).join('');
@@ -390,9 +402,9 @@
     else { const got = Core.wear(S, kind, look); if (got) done(`[data-kind=${kind}][data-look=${look}]`, got === 'bought' ? 'discover' : 'buy'); }
   });
   const askRebirth = () => {
-    const n = Core.gemsFor(Core.depth(S)); if (!n) return;
+    const n = Core.gemsFor(S); if (!n) return;
     open(`<h2>Faire un rebirth ?</h2><div class="hero">${icon('gemme')}+${fmt(n)}</div>
-      <p><b>Tu gardes</b> tes gemmes, tes diamants, tes bonus, tes méga pioches, tes cosmétiques, tes familiers, ton musée et ton record.</p><p><b>Tu perds</b> ton argent, tes améliorations et tes générateurs.</p><p>Plus tu descends avant, plus tu gagnes de gemmes : la prochaine est à ${Core.nextGem(Core.depth(S))} m.</p>
+      <p><b>Tu gardes</b> tes gemmes, tes diamants, tes bonus, tes méga pioches, tes cosmétiques, tes familiers, ton musée et ton record.</p><p><b>Tu perds</b> ton argent, tes améliorations et tes générateurs.</p><p>Plus tu descends avant, plus tu gagnes de gemmes : la prochaine est à ${Core.nextGem(S)} m.</p>${Object.keys(S.parked).length ? `<p>Seule ta partie sur ${Core.world(S).name.replace('La', 'la')} recommence.</p>` : ''}
       <div class="row"><button class="btn pink" data-a="go">Repartir de la surface</button><button class="btn" data-a="back">Pas maintenant</button></div>`, {
       back: openShop,
       go: () => { const s = Core.rebirth(S); if (!s) return; swap(s); View.flash(); Sound.play('discover'); shopTab = 'rebirth'; openShop(); if (S.runs === 1) hintEgg(); },
@@ -514,25 +526,51 @@
     told = new Set([...(told || []), ...ready.map(x => x[0])]);
   };
 
-  // --- Carte des mondes et fin du niveau 1 ---
+  // --- Carte des mondes, voyages et fin d'un niveau ---
+  const HERE = { terre: 'sur la Terre', lune: 'sur la Lune' };
   const openMap = () => {
-    const best = Math.min(S.best, C.heart.depth), goal = C.heart.depth;
+    const views = C.worlds.map(w => ({ w, run: Core.visit(S, w.id), open: Core.unlocked(S, w.id) }));
     open(`<div class="shoptop"><div class="shophead"><h2>Carte des mondes</h2><button class="x" data-a="close" aria-label="Fermer">×</button></div></div>
-      <div class="world"><canvas></canvas><div><small>Niveau 1</small><b>La Terre</b><p>${S.ended ? `Cœur atteint en ${span(S.ended)} de jeu. Bravo !` : `Descends à ${goal} m pour atteindre son cœur.`}</p><span class="bar"><i style="transform:scaleX(${S.ended ? 1 : best / goal})"></i></span><span class="num">${S.ended ? 'Terminé' : `Record : ${best} / ${goal} m`}</span></div></div>
-      <div class="world soon"><canvas></canvas><div><small>Niveau 2</small><b>La Lune</b><p>${S.ended ? 'Ta taupe est prête à décoller.' : 'De nouvelles roches, loin d’ici.'}</p><span class="tag">Prochainement</span></div></div>`);
+      ${views.map(({ w, run, open }, i) => {
+        const goal = w.heart.depth, best = Math.min(run?.best || 0, goal), before = Core.byId(C.worlds, w.after);
+        const text = !open ? `Atteins le cœur de ${before.name.replace('La', 'la')}, à ${before.heart.depth} m, pour décoller.` : run?.ended ? `Cœur atteint après ${span(run.ended)} de jeu. Bravo !`
+          : w.reach > 1 && !best ? `Ici, la taupe saute ${w.reach} blocs plus haut. ${w.layers.length} couches à explorer.` : `Descends à ${goal} m pour atteindre son cœur.`;
+        return `<div class="world${open ? '' : ' soon'}"><canvas></canvas><div><small>Niveau ${i + 1}</small><b>${w.name}</b><p>${text}</p>${open
+          ? `<span class="bar"><i style="transform:scaleX(${run?.ended ? 1 : best / goal})"></i></span><span class="num">${run?.ended ? 'Terminé' : `Record : ${best} / ${goal} m`}</span>${w.id === S.world ? '' : `<button class="btn main" data-a="${w.id}">${i ? 'Décoller' : 'Y retourner'}</button>`}`
+          : '<span class="tag">Verrouillée</span>'}${w.id === S.world && Object.keys(S.parked).length + !!newWorld() ? ' <span class="tag">Tu es ici</span>' : ''}</div></div>`;
+      }).join('')}${views.filter(v => v.open).length > 1 ? '<p>Chaque monde garde son argent, ses améliorations et ses générateurs, qui travaillent aussi en ton absence. Gemmes, bonus, pioches et familiers te suivent partout.</p>' : ''}`,
+      Object.fromEntries(C.worlds.map(w => [w.id, () => fly(w.id)])));
     dlg.classList.add('map');
-    const [earth, moon] = dlg.querySelectorAll('canvas'); View.planet(earth, best); View.moon(moon);
+    dlg.querySelectorAll('canvas').forEach((el, i) => { const { w, run, open } = views[i]; if (open) View.planet(el, w, run?.best || 0); else View.moon(el); });
   };
   $('mapBtn').addEventListener('click', openMap);
-  const openEnding = () => {
-    open(`<canvas class="scene"></canvas><h2>Tu as atteint le cœur de la Terre !</h2><p>Le niveau 1 est terminé. Tu peux continuer à creuser aussi loin que tu veux, en attendant la Lune.</p>
-      <dl><dt>Temps de jeu</dt><dd>${span(S.ended)}</dd><dt>Rebirths</dt><dd>${S.runs}</dd><dt>Blocs cassés</dt><dd>${fmt(S.blocks)}</dd></dl>
-      <div class="hero">${icon('gemme')}+${C.heart.gems}</div>
-      <div class="row"><button class="btn main" data-a="close">Continuer à creuser</button><button class="btn" data-a="map">Voir la carte des mondes</button></div>`, { map: openMap });
-    dlg.classList.add('end'); Sound.play('discover'); persist();
-    const el = dlg.querySelector('.scene'), t0 = performance.now(), step = now => { if (!el.isConnected || !dlg.open) return; View.ending(el, S, (now - t0) / 1000); requestAnimationFrame(step); };
+  // Scène animée en haut d'une fenêtre. paint(canvas, secondes)
+  const scene = paint => {
+    const el = dlg.querySelector('.scene'), t0 = performance.now(), step = now => { if (!el.isConnected || !dlg.open) return; paint(el, Math.max(0, now - t0) / 1000); requestAnimationFrame(step); };
     requestAnimationFrame(step);
   };
+  const fly = id => {
+    const got = Core.travel(S, id, Date.now()); if (!got) return;
+    $('disc')?.remove(); swap(S); Sound.unlock(); Sound.play('power');
+    const w = Core.world(S), gain = got.away >= C.offlineMinSeconds && got.amount >= 1;
+    open(`<canvas class="scene"></canvas><h2>${got.first ? `Bienvenue ${HERE[id]} !` : `De retour ${HERE[id]}`}</h2>
+      ${got.first ? `<p><b>Gravité faible :</b> la taupe saute jusqu’à ${w.reach} blocs au-dessus d’elle. Un minerai raté ? Dégage la colonne dessous et va le chercher.</p><p>La roche est plus dure et tu repars sans argent, mais un rebirth rapporte ${w.gems} fois plus de gemmes. Ta partie sur la Terre t’attend.</p>`
+        : `<p>Tu reprends à ${Core.depth(S)} m, là où tu t’étais arrêté.</p>`}
+      ${gain ? `<p>Tes générateurs ont travaillé pendant ${span(Math.min(got.away, C.offlineHours * 3600))}.</p><div class="hero">${icon('coin')}+${fmt(got.amount)}</div>` : ''}
+      <div class="row"><button class="btn main" data-a="close">Creuser</button></div>`);
+    dlg.classList.add('end'); scene((el, t) => View.launch(el, S, t, id));
+  };
+  const openEnding = () => {
+    const w = Core.world(S), skin = Core.byId(C.skins, w.heart.skin), next = newWorld();
+    open(`<canvas class="scene"></canvas><h2>Tu as atteint le cœur de ${w.name.replace('La', 'la')} !</h2><p>Le niveau ${C.worlds.indexOf(w) + 1} est terminé. ${next ? `${next.name} est ouverte : ta taupe est prête à décoller.` : 'Tu peux continuer à creuser aussi loin que tu veux.'}</p>
+      <dl><dt>Temps de jeu</dt><dd>${span(S.ended)}</dd><dt>Rebirths</dt><dd>${S.runs}</dd><dt>Blocs cassés</dt><dd>${fmt(S.blocks)}</dd></dl>
+      <div class="hero">${icon('gemme')}+${w.heart.gems}</div>${skin ? `<p>Nouvelle taupe : <b>${skin.name}</b>. Elle t’attend dans la boutique, onglet Style.</p>` : ''}
+      <div class="row">${next ? '<button class="btn main" data-a="go">Décoller vers la Lune</button><button class="btn" data-a="close">Continuer à creuser</button>' : '<button class="btn main" data-a="close">Continuer à creuser</button><button class="btn" data-a="map">Voir la carte des mondes</button>'}</div>`, { map: openMap, go: () => fly(next.id) });
+    dlg.classList.add('end'); Sound.play('discover'); persist();
+    scene((el, t) => View.ending(el, S, t));
+  };
+  // Un monde ouvert attend sa première visite : on l'annonce au lancement
+  const hintWorld = () => whenClosed(() => { const w = newWorld(); if (w) card('Nouveau monde', `${w.name} est ouverte`, 'Appuie sur ta profondeur, en haut, pour décoller.', el => View.moon(el)); });
   // Lance fn quand plus aucune fenêtre n'est ouverte
   const whenClosed = fn => { if (dlg.open) dlg.addEventListener('close', () => whenClosed(fn), { once: true }); else fn(); };
   // Le cadeau du jour s'ouvre tout seul une fois par date, au lancement ou au retour dans le jeu. Ensuite, il attend dans le trophée.
@@ -593,7 +631,7 @@
     S = s || Core.create();
     const away = Core.offline(S, Date.now()), late = Core.daily(S, today());
     if (late) toast('Quête d’hier récupérée', `+${late} gemmes roses`);
-    View.home(S); Sound.set(S.sound); setQty(1); persist(); welcome(away); offerLogin(); hintEgg();
+    View.home(S); Sound.set(S.sound); setQty(1); persist(); welcome(away); offerLogin(); hintEgg(); hintWorld();
     last = performance.now(); requestAnimationFrame(frame);
     if (location.hash === '#test') window.__filon = { get S() { return S; }, Events, Drops, View, Core, swap, start: id => { show(Core.startEvent(S, id)); refresh(); } }; // pour les tests automatiques
   };

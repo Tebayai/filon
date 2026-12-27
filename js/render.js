@@ -5,7 +5,7 @@ const View = (() => {
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   let W = 0, H = 0, S = 60, ox = 0, camY = null, shake = 0, swing = 0, clock = 0, flash = 0;
   const mole = { x: 2.5, y: -1, dir: 1, vy: 0, from: -1, col: 2 }; // col : colonne visée, atteinte même si le bloc casse d'un coup
-  let bits = [], texts = [], bolts = [];
+  let bits = [], texts = [], bolts = [], drift = 26;
 
   const resize = () => {
     const b = cv.getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1);
@@ -27,12 +27,16 @@ const View = (() => {
   const oval = (cx, cy, rx, ry, f) => { g.fillStyle = f; g.beginPath(); g.ellipse(cx, cy, rx, ry, 0, 0, 7); g.fill(); };
 
   // Position : la dernière ligne creusée reste un peu au-dessus du milieu.
-  const camGoal = s => (s.front + 1) * S - H * (innerWidth <= 640 ? .58 : .5); // plus bas sur téléphone, sous l'objectif
+  // Plus bas sur téléphone, sous l'objectif, et sur la Lune, où il faut voir tous les blocs à portée de saut.
+  const camGoal = s => {
+    const phone = innerWidth <= 640, reach = Core.world(s).reach, low = H * (phone ? .58 : .5);
+    return (s.front + 1) * S - (reach > 1 ? Math.max(low, Math.min(H - S * 1.6, (reach + 1) * S + (phone ? 112 : 118))) : low);
+  };
   const cellAt = (px, py) => ({ c: Math.floor((px - ox) / S), r: Math.floor((py + camY) / S) });
 
   const GOLD = { c: '#FFC531', hi: '#FFF0B8', lo: '#B9720A', dot: '#E09A12', far: '#D9A02C', farLo: '#9C6A1A' };
   const block = (s, r, c, x) => {
-    const gold = x.gold && x.t === 'roche', k = gold ? GOLD : shades(Core.layer(r)), px = ox + c * S, py = r * S - camY, open = Core.exposed(s, r, c), gate = Core.isGate(r), rad = S * .1;
+    const gold = x.gold && x.t === 'roche', k = gold ? GOLD : shades(Core.layer(s, r)), px = ox + c * S, py = r * S - camY, open = Core.exposed(s, r, c), gate = Core.isGate(r), rad = S * .1;
     box(px + 1, py + 1, S - 2, S - 2, rad, open ? k.lo : k.farLo);
     box(px + 1, py + 1, S - 2, S * .88, rad, open ? k.c : k.far);
     if (open) box(px + S * .1, py + S * .07, S * .8, S * .055, 3, k.hi);
@@ -41,18 +45,18 @@ const View = (() => {
       const a = Core.rnd(s.seed, r, c, 10 + i), b = Core.rnd(s.seed, r, c, 20 + i);
       g.beginPath(); g.ellipse(px + S * (.18 + a * .64), py + S * (.24 + b * .5), S * .05, S * .035, 0, 0, 7); g.fill();
     }
-    if (gate && !Core.isHeart(r)) {
+    if (gate && !Core.isHeart(s, r)) {
       g.strokeStyle = open ? '#2E2240' : k.bg; g.lineWidth = S * .06; g.strokeRect(px + S * .13, py + S * .14, S * .74, S * .64);
       for (const [a, b] of [[.13, .14], [.87, .14], [.13, .78], [.87, .78]]) { g.fillStyle = '#C9C6DA'; g.beginPath(); g.arc(px + S * a, py + S * b, S * .055, 0, 7); g.fill(); }
     }
     if (Core.lost(s, r)) g.globalAlpha = .3; // minerai manqué
-    if (Core.isHeart(r)) heart(px + S / 2, py + S * .45, S * (.3 + (calm.matches ? 0 : Math.sin(clock * 5) * .025)));
+    if (Core.isHeart(s, r)) heart(px + S / 2, py + S * .45, S * (.3 + (calm.matches ? 0 : Math.sin(clock * 5) * .025)), s.world);
     else if (x.t === 'fossile') bone(px + S / 2, py + S * .45, S);
     else if (x.t === 'coffre') chest(px + S / 2, py + S * .46, S);
     else if (Core.byId(C.specials, x.t)) special(x.t, px + S / 2, py + S * .45, S, x);
     else if (x.t !== 'roche') ore(Core.byId(C.ores, x.t), px, py, s.seed, r, c);
     g.globalAlpha = 1;
-    const left = x.hp / Core.maxHp(r, x.t);
+    const left = x.hp / Core.maxHp(s, r, x.t);
     if (x.ice) { box(px + 1, py + 1, S - 2, S - 4, rad, 'rgba(185,230,247,.5)'); poly([[px + S * .08, py + S * .5], [px + S * .5, py + S * .08], [px + S * .68, py + S * .08], [px + S * .08, py + S * .68]], 'rgba(255,255,255,.45)'); }
     if (left < .999) cracks(px, py, 1 - left, s.seed, r, c);
     const mark = s.ev?.id, beat = calm.matches ? .5 : (Math.sin(clock * 6 + r + c) + 1) / 2;
@@ -100,6 +104,26 @@ const View = (() => {
       g.strokeStyle = '#2F6BE4'; g.lineWidth = z * .045; g.lineCap = 'round'; g.beginPath();
       for (let i = 0; i < 3; i++) { const a = i * Math.PI / 3, p = Math.cos(a) * z * .2, q = Math.sin(a) * z * .2; g.moveTo(x - p, y - q); g.lineTo(x + p, y + q); }
       g.stroke();
+    } else if (id === 'meteore') {
+      shape([[-.38, -.36], [-.1, -.3], [.12, -.1], [-.2, .14]], '#FF9A2E'); shape([[-.3, -.38], [-.08, -.26], [.06, -.08], [-.14, .06]], '#FFE27A');
+      dot(.05, .06, .29 + pulse * .015, '#2E2240'); dot(.05, .06, .25, '#7A4A5E'); dot(.09, .1, .19, '#5C3348');
+      dot(-.05, -.02, .06, '#3A2036'); dot(.15, .02, .045, '#3A2036'); dot(.06, .19, .055, '#3A2036'); dot(-.08, -.09, .03, '#FFB45C');
+    } else if (id === 'air') {
+      dot(0, 0, .34 + pulse * .03, 'rgba(228,248,255,.45)'); dot(0, 0, .31, '#2F6BE4'); dot(0, 0, .27, '#9ADBEF'); dot(.04, .05, .2, '#BDEBF8');
+      dot(-.11, -.12, .065, '#fff'); dot(-.02, -.18, .03, '#fff');
+      g.strokeStyle = '#2F6BE4'; g.lineWidth = z * .05; g.lineCap = 'round'; g.beginPath();
+      for (const [a, b] of [[-.03, .16], [.09, .2]]) { g.moveTo(x - z * .14, y + a * z); g.quadraticCurveTo(x, y + (a - .08) * z, x + z * (b - .03), y + a * z); } g.stroke();
+    } else if (id === 'echo') {
+      g.strokeStyle = `rgba(255,255,255,${.75 - pulse * .5})`; g.lineWidth = z * .035; for (const q of [.3, .39]) { g.beginPath(); g.arc(x, y, (q + pulse * .05) * z, 0, 7); g.stroke(); }
+      shape([[0, -.36], [.18, -.08], [.11, .3], [-.11, .3], [-.18, -.08]], '#2E2240'); shape([[0, -.3], [.14, -.07], [.08, .26], [-.08, .26], [-.14, -.07]], '#4FE0C0');
+      shape([[0, -.3], [0, .26], [-.08, .26], [-.14, -.07]], '#C9FFF0'); shape([[0, -.3], [.14, -.07], [0, -.02], [-.14, -.07]], '#fff');
+    } else if (id === 'alien') {
+      const h = (pulse - .5) * .04;
+      g.strokeStyle = '#2E2240'; g.lineWidth = z * .05; g.lineCap = 'round'; g.beginPath(); for (const d of [-1, 1]) { g.moveTo(x + d * z * .1, y - z * .18); g.lineTo(x + d * z * .19, y - z * (.34 + h)); } g.stroke();
+      dot(-.19, -.35 - h, .055, '#FFC531'); dot(.19, -.35 - h, .055, '#FFC531');
+      oval(x, y + z * .05, z * .33, z * .29, '#2E2240'); oval(x, y + z * .05, z * .29, z * .25, '#8BE05A'); oval(x - z * .1, y - z * .08, z * .11, z * .06, '#D6FFB0');
+      for (const d of [-1, 1]) { oval(x + d * z * .12, y + z * .04, z * .085, z * .11, '#2E2240'); dot(d * .12 + .025, 0, .032, '#fff'); }
+      g.strokeStyle = '#2E2240'; g.lineWidth = z * .035; g.beginPath(); g.arc(x, y + z * .15, z * .06, .3, 2.8); g.stroke();
     } else {
       const k = (cellData?.h ?? C.heatSeconds) / C.heatSeconds;
       dot(0, 0, .37 + pulse * .04 * k, `rgba(255,197,49,${.45 * k})`);
@@ -126,10 +150,12 @@ const View = (() => {
     }
     g.restore();
   };
-  const heart = (x, y, z) => { // le cœur de la Terre, en cristal
+  const HEARTS = { terre: ['#F2545B', '#FF9AA0', '#FF7A80'], lune: ['#7A5BE8', '#C9FFF0', '#A98BFF'] };
+  const heart = (x, y, z, id = 'terre') => { // le cœur d'un monde, en cristal
+    const [base, light, mid] = HEARTS[id];
     const shape = (k, f) => { g.fillStyle = f; g.beginPath(); g.moveTo(x, y + z * k); g.bezierCurveTo(x - z * 1.5 * k, y, x - z * .9 * k, y - z * 1.15 * k, x, y - z * .4 * k); g.bezierCurveTo(x + z * .9 * k, y - z * 1.15 * k, x + z * 1.5 * k, y, x, y + z * k); g.fill(); };
-    shape(1.18, '#2E2240'); shape(1, '#F2545B');
-    poly([[x - z * .62, y - z * .45], [x - z * .1, y - z * .3], [x - z * .35, y + z * .2], [x - z * .72, y - z * .08]], '#FF9AA0'); poly([[x + z * .1, y - z * .28], [x + z * .55, y - z * .5], [x + z * .4, y + z * .1], [x, y + z * .55]], '#FF7A80');
+    shape(1.18, '#2E2240'); shape(1, base);
+    poly([[x - z * .62, y - z * .45], [x - z * .1, y - z * .3], [x - z * .35, y + z * .2], [x - z * .72, y - z * .08]], light); poly([[x + z * .1, y - z * .28], [x + z * .55, y - z * .5], [x + z * .4, y + z * .1], [x, y + z * .55]], mid);
   };
   const egg = (x, y, z, f) => {
     const shape = (k, c) => { g.fillStyle = c; g.beginPath(); g.moveTo(x, y - z * k); g.bezierCurveTo(x + z * .62 * k, y - z * k, x + z * .95 * k, y + z * .85 * k, x, y + z * .85 * k); g.bezierCurveTo(x - z * .95 * k, y + z * .85 * k, x - z * .62 * k, y - z * k, x, y - z * k); g.fill(); };
@@ -211,30 +237,58 @@ const View = (() => {
       const u = S / 170; g.save(); g.translate(ox + b.x * S, b.y * S - camY + (calm.matches ? 0 : Math.sin(clock * 2.6 + i * 2) * S * .06)); g.scale(u * (mole.x < b.x ? -1 : 1), u); drawPet(id, flap()); g.restore();
     });
   };
-  // Carte des mondes : la Terre en coupe, une couronne par couche, et le record du joueur
-  const planet = (el, best) => {
+  // Carte des mondes : un monde en coupe, une couronne par couche, et le record du joueur
+  const planet = (el, w, best) => {
     el.width = el.height = 320; g = el.getContext('2d');
-    const n = C.layers.length, R = 140; oval(160, 160, R + 9, R + 9, '#2E2240'); oval(160, 160, R + 3, R + 3, '#6FBF73');
-    C.layers.forEach((l, i) => oval(160, 160, R - i * 11.500 - 4, R - i * 11.500 - 4, l.c));
-    heart(160, 160, 17);
-    const d = Math.min(1, best / C.heart.depth), y = 160 - (R + 3) + d * (R - 15);
+    const n = w.layers.length, R = 140, ring = 115 / n; oval(160, 160, R + 9, R + 9, '#2E2240'); oval(160, 160, R + 3, R + 3, w.id === 'lune' ? '#EFEAF5' : '#6FBF73');
+    w.layers.forEach((l, i) => oval(160, 160, R - i * ring - 4, R - i * ring - 4, l.c));
+    heart(160, 160, 17, w.id);
+    const d = Math.min(1, best / w.heart.depth), y = 160 - (R + 3) + d * (R - 15);
     g.strokeStyle = '#2E2240'; g.lineWidth = 12; g.lineCap = 'round'; g.beginPath(); g.moveTo(160, 160 - R - 3); g.lineTo(160, y); g.stroke(); g.strokeStyle = '#FFC531'; g.lineWidth = 6; g.stroke();
     oval(160, y, 13, 13, '#2E2240'); oval(160, y, 9, 9, '#FFC531'); g = main;
   };
-  const moon = el => {
-    el.width = el.height = 320; g = el.getContext('2d'); oval(160, 160, 129, 129, '#2E2240'); oval(160, 160, 120, 120, '#C9C6DA');
-    for (const [x, y, r] of [[115, 110, 30], [205, 150, 22], [140, 205, 26], [215, 215, 14], [190, 85, 13], [85, 170, 12]]) { oval(x, y, r, r, '#A3A0B4'); oval(x + r * .12, y + r * .15, r * .8, r * .78, '#B4B1C6'); } g = main;
+  const moon = el => { el.width = el.height = 320; g = el.getContext('2d'); moonDisc(); g = main; };
+  const moonDisc = () => { // centre (160, 160), rayon 129
+    oval(160, 160, 129, 129, '#2E2240'); oval(160, 160, 120, 120, '#C9C6DA');
+    for (const [x, y, r] of [[115, 110, 30], [205, 150, 22], [140, 205, 26], [215, 215, 14], [190, 85, 13], [85, 170, 12]]) { oval(x, y, r, r, '#A3A0B4'); oval(x + r * .12, y + r * .15, r * .8, r * .78, '#B4B1C6'); }
+  };
+  const earthDisc = () => { // mêmes dimensions que moonDisc
+    oval(160, 160, 129, 129, '#2E2240'); oval(160, 160, 120, 120, '#4C8DF0');
+    g.save(); g.beginPath(); g.arc(160, 160, 120, 0, 7); g.clip();
+    for (const [x, y, a, b] of [[105, 95, 62, 40], [130, 150, 34, 46], [230, 130, 44, 56], [215, 235, 60, 26], [95, 255, 46, 24]]) oval(x, y, a, b, '#6FBF73');
+    for (const [x, y, a] of [[190, 80, 46], [90, 190, 50], [220, 190, 38]]) oval(x, y, a, 9, 'rgba(255,255,255,.85)');
+    g.restore();
+  };
+  const disc = (id, x, y, r) => { g.save(); g.translate(x, y); g.scale(r / 129, r / 129); g.translate(-160, -160); (id === 'lune' ? moonDisc : earthDisc)(); g.restore(); };
+  const stars = (w, h, n, t = 0) => { for (let i = 0; i < n; i++) { const a = Core.rnd(5, i, 1, 1), b = Core.rnd(5, i, 2, 1), z = 1 + Core.rnd(5, i, 3, 1) * 2; g.fillStyle = `rgba(255,255,255,${.45 + .4 * Math.abs(Math.sin(t * 1.5 + i))})`; g.fillRect(a * w, b * h, z, z); } };
+  // Voyage entre deux mondes, redessiné à chaque image par l'interface. to : monde d'arrivée ; t : secondes écoulées
+  const launch = (el, s, t, to) => {
+    if (el.width !== 720) { el.width = 720; el.height = 440; }
+    g = el.getContext('2d'); if (calm.matches) t = 3;
+    const k = Math.min(1, t / 2.6), e = k * k * (3 - 2 * k), at = q => { const u = 1 - q; return [u * u * 95 + 2 * u * q * 330 + q * q * 505, u * u * 330 + 2 * u * q * 20 + q * q * 165]; };
+    g.fillStyle = '#1B1636'; g.fillRect(0, 0, 720, 440); stars(720, 440, 70, calm.matches ? 0 : t);
+    disc(to === 'lune' ? 'terre' : 'lune', 70, 400, 150 - e * 45); disc(to, 575, 235, 105 + e * 55);
+    for (let i = 1; i < 14; i++) { const q = e - i * .035; if (q > 0 && k < 1) { const [x, y] = at(q); oval(x, y, 17 - i, 17 - i, i < 4 ? '#FFE27A' : i < 8 ? '#FF9A2E' : 'rgba(239,234,245,.5)'); } }
+    const [x, y] = at(e), [x2, y2] = at(Math.min(1, e + .02)), [x1, y1] = at(Math.max(0, e - .02));
+    g.save(); g.translate(x, y); g.rotate(Math.atan2(y2 - y1, x2 - x1) + Math.PI / 2); g.scale(1.5, 1.5);
+    if (k < 1) flame(0, 46, -34, 1);
+    poly([[-17, 6], [-34, 34], [-14, 28]], '#2E2240'); poly([[17, 6], [34, 34], [14, 28]], '#2E2240'); poly([[-17, 12], [-29, 30], [-14, 25]], '#D93E47'); poly([[17, 12], [29, 30], [14, 25]], '#D93E47');
+    const hull = (q, f) => { g.fillStyle = f; g.beginPath(); g.moveTo(0, -48 * q); g.bezierCurveTo(30 * q, -20 * q, 26 * q, 14 * q, 17 * q, 32 * q); g.lineTo(-17 * q, 32 * q); g.bezierCurveTo(-26 * q, 14 * q, -30 * q, -20 * q, 0, -48 * q); g.fill(); };
+    hull(1.1, '#2E2240'); hull(1, '#EFEAF5'); g.save(); g.beginPath(); g.rect(-40, -60, 80, 36); g.clip(); hull(1, '#F2545B'); g.restore();
+    oval(0, -4, 15, 15, '#2E2240'); g.save(); g.beginPath(); g.arc(0, -4, 12, 0, 7); g.clip(); oval(0, -4, 12, 12, '#9ADBEF');
+    const { skin } = Core.look(s); oval(0, 3, 9, 10, skin.fur); oval(4, 3, 4, 3, '#F0A1B4'); g.fillStyle = skin.helmet; g.beginPath(); g.arc(0, -3, 9, Math.PI, 0); g.fill(); oval(2, 0, 1.6, 2, '#fff'); g.restore();
+    g.restore(); g = main;
   };
   // Scène de fin, redessinée à chaque image par l'interface. t : secondes écoulées
   const ending = (el, s, t) => {
     if (el.width !== 720) { el.width = 720; el.height = 440; }
     g = el.getContext('2d'); if (calm.matches) t = 2;
     const beat = 1 + Math.max(0, Math.sin(t * 5)) * .07, grow = Math.min(1, t * 1.4);
-    g.fillStyle = '#7D3553'; g.fillRect(0, 0, 720, 440);
+    const lune = s.world === 'lune'; g.fillStyle = lune ? '#33286A' : '#7D3553'; g.fillRect(0, 0, 720, 440); if (lune) stars(720, 440, 60, t);
     g.save(); g.translate(360, 185); g.rotate(t * .12); for (let i = 0; i < 12; i++) { g.rotate(Math.PI / 6); poly([[0, 0], [-52, -520], [52, -520]], 'rgba(255,197,49,.2)'); } g.restore();
-    oval(360, 185, 165 * beat, 165 * beat, 'rgba(255,240,184,.25)'); heart(360, 178, 105 * beat * grow);
-    g.fillStyle = '#F0A1B4'; g.beginPath(); g.ellipse(360, 470, 460, 110, 0, 0, 7); g.fill();
-    g.save(); g.translate(190, 398 - Math.abs(Math.sin(t * 4)) * 22); g.scale(1.55, 1.55); figure({ ...Core.look(s), mega: Core.byId(C.megas, s.mega) }, -.5 + Math.sin(t * 8) * .25); g.restore();
+    oval(360, 185, 165 * beat, 165 * beat, 'rgba(255,240,184,.25)'); heart(360, 178, 105 * beat * grow, s.world);
+    g.fillStyle = lune ? '#C4C0D2' : '#F0A1B4'; g.beginPath(); g.ellipse(360, 470, 460, 110, 0, 0, 7); g.fill();
+    g.save(); g.translate(190, 398 - Math.abs(Math.sin(t * 4)) * 22); g.scale(1.55, 1.55); figure({ ...Core.look(s), mega: Core.byId(C.megas, s.mega), air: lune }, -.5 + Math.sin(t * 8) * .25); g.restore();
     equipped(s).forEach((id, i) => { g.save(); g.translate(500 + i * 85, 330 - (i % 2) * 85 + Math.sin(t * 3 + i) * 12); g.scale(-1.1, 1.1); drawPet(id, Math.sin(t * 9 + i)); g.restore(); });
     for (let i = 0; i < 46; i++) { const a = Core.rnd(9, i, 1, 1), b = Core.rnd(9, i, 2, 1), y = ((b * 500 + t * (70 + a * 90)) % 500) - 30; g.save(); g.translate(a * 720 + Math.sin(t * 2 + i) * 14, y); g.rotate(t * 3 + i); box(-6, -4, 12, 8, 2, ['#FFC531', '#F27DB2', '#7DB6FF', '#4FE0C0', '#fff'][i % 5]); g.restore(); }
     g = main;
@@ -306,8 +360,9 @@ const View = (() => {
     g.stroke();
   };
 
-  const surface = () => { // ciel, collines et cabane au-dessus de la ligne 0
+  const surface = s => { // ciel, collines et cabane au-dessus de la ligne 0
     const y0 = -camY; if (y0 < 0) return;
+    if (s.world === 'lune') return moonscape(y0);
     g.fillStyle = '#9ADBEF'; g.fillRect(0, 0, W, y0);
     g.fillStyle = '#FFF0B8'; g.beginPath(); g.arc(W * .8, y0 - S * 1.7, S * .42, 0, 7); g.fill();
     for (const [a, b, col] of [[.15, 1.35, '#7CC4CF'], [.62, 1.6, '#7CC4CF'], [.38, .8, '#5DAE8B'], [.95, 1, '#5DAE8B']]) {
@@ -317,6 +372,18 @@ const View = (() => {
     box(x, y0 - S * .8, S * 1.1, S * .8, 3, '#A9683B'); box(x + S * .4, y0 - S * .52, S * .32, S * .52, 3, '#2E2240');
     poly([[x - S * .15, y0 - S * .76], [x + S * .55, y0 - S * 1.3], [x + S * 1.25, y0 - S * .76]], '#F2545B');
     g.fillStyle = '#6FBF73'; g.fillRect(0, y0 - S * .08, W, S * .1);
+  };
+
+  const moonscape = y0 => { // ciel noir, clair de Terre et module posé sur la Lune
+    g.save(); g.beginPath(); g.rect(-9, -9, W + 18, y0 + 10); g.clip();
+    g.fillStyle = '#1B1636'; g.fillRect(-9, -9, W + 18, y0 + 10); stars(W, y0, 60, calm.matches ? 0 : clock);
+    disc('terre', W * .8, y0 - S * 1.75, S * .55);
+    for (const [a, b, col] of [[.12, .9, '#6E6A8C'], [.62, 1.05, '#6E6A8C'], [.36, .5, '#908CAB'], [.93, .62, '#908CAB']]) { g.fillStyle = col; g.beginPath(); g.ellipse(W * a, y0, W * .34, S * b, 0, Math.PI, 0); g.fill(); }
+    const x = ox + S * .7;
+    g.strokeStyle = '#2E2240'; g.lineWidth = S * .07; g.lineCap = 'round'; g.beginPath(); for (const d of [-1, 1]) { g.moveTo(x + d * S * .25, y0 - S * .4); g.lineTo(x + d * S * .52, y0 - S * .05); g.moveTo(x + d * S * .4, y0 - S * .04); g.lineTo(x + d * S * .62, y0 - S * .04); } g.stroke();
+    box(x - S * .42, y0 - S * .62, S * .84, S * .36, S * .06, '#E09A12'); box(x - S * .42, y0 - S * .62, S * .84, S * .22, S * .06, '#FFC531');
+    box(x - S * .3, y0 - S * 1.12, S * .6, S * .52, S * .18, '#EFEAF5'); oval(x + S * .04, y0 - S * .86, S * .15, S * .15, '#2E2240'); oval(x + S * .04, y0 - S * .86, S * .1, S * .1, '#9ADBEF');
+    g.fillStyle = '#EFEAF5'; g.fillRect(-9, y0 - S * .06, W + 18, S * .1); g.restore();
   };
 
   // Effets des méga pioches. Une flamme de hauteur h, posée en (x, y)
@@ -348,7 +415,7 @@ const View = (() => {
     if (fx) pickFx(fx);
   };
   // Taupe dessinée pieds en (0, 0), sur 100 unités de haut.
-  const figure = ({ skin: k, pick, mega }, angle) => {
+  const figure = ({ skin: k, pick, mega, air }, angle) => { // air : casque bulle, pour la Lune
     oval(0, -3, 30, 5, 'rgba(46,34,64,.3)');
     oval(-13, -6, 11, 6, '#F0A1B4'); oval(13, -6, 11, 6, '#F0A1B4');
     box(-29, -68, 58, 64, 28, k.fur); oval(5, -25, 19, 19, k.belly);
@@ -356,12 +423,16 @@ const View = (() => {
     oval(9, -52, 6, 7, '#fff'); oval(11, -51, 3, 4, '#2E2240');
     g.fillStyle = k.helmet; g.beginPath(); g.arc(1, -60, 28, Math.PI, 0); g.fill(); // casque
     box(-31, -63, 68, 7, 3.5, k.brim); oval(17, -74, 8, 8, '#fff');
+    if (air || k.gift) {
+      oval(8, -57, 44, 40, 'rgba(154,219,239,.28)'); g.strokeStyle = '#E4F8FF'; g.lineWidth = 3.5; g.beginPath(); g.ellipse(8, -57, 44, 40, 0, 0, 7); g.stroke();
+      g.lineCap = 'round'; g.lineWidth = 5; g.beginPath(); g.ellipse(8, -57, 34, 31, 0, 3.6, 4.4); g.stroke(); box(-18, -23, 52, 7, 3.5, '#C9C6DA');
+    }
     g.translate(12, -26); g.rotate(angle); g.save(); if (mega) g.scale(1.2 + mega.w * mega.h * .05, 1.2 + mega.w * mega.h * .05); drawPick(pick, mega?.fx); g.restore(); oval(1, 2, 9, 8, '#F0A1B4'); // bras et pioche
   };
   const drawMole = (s, busy, up) => {
     const u = S / 100, a = busy ? Math.sin(swing) : -.3;
     g.save(); g.translate(ox + mole.x * S, (mole.y + 1) * S - camY); g.scale(u * mole.dir, u);
-    figure({ ...Core.look(s), mega: Core.byId(C.megas, s.mega) }, up ? a * .45 - .3 : a * .9 + .25);
+    figure({ ...Core.look(s), mega: Core.byId(C.megas, s.mega), air: s.world === 'lune' }, up ? a * .45 - .3 : a * .9 + .25);
     g.restore();
   };
   // Chaîne de minerais au-dessus de la taupe : multiplicateur, puis un point par roche encore permise
@@ -386,7 +457,7 @@ const View = (() => {
   // Case où la taupe pose les pieds : à côté de la cible au même niveau, sinon dessus. Sans cible, au fond du trou.
   const footing = (s, t) => {
     const col = mole.col;
-    if (t && Core.overhead(s, t.r)) return { r: s.front, c: t.c };
+    if (t && Core.overhead(s, t.r)) return { r: t.r + 1, c: t.c }; // sur la Lune, la taupe saute jusqu'au bloc
     if (t) {
       const spot = [[0, -1], [0, 1], [-1, 0]].map(([y, x]) => ({ r: t.r + y, c: t.c + x })).filter(q => Core.isEmpty(s, q.r, q.c))
         .sort((a, b) => (b.r - a.r) || Math.abs(a.c - col) - Math.abs(b.c - col))[0];
@@ -406,7 +477,7 @@ const View = (() => {
     if (f.r < mole.y) { mole.y += (f.r - mole.y) * (1 - Math.exp(-dt * 16)); mole.vy = 0; mole.from = mole.y; return; }
     if (f.r === mole.y || Math.abs(gx - mole.x) > .35) return;
     if (!mole.vy) mole.from = mole.y;
-    mole.vy += 38 * dt; mole.y += mole.vy * dt;           // chute
+    mole.vy += Core.world(s).fall * dt; mole.y += mole.vy * dt;           // chute
     if (mole.y >= f.r) {
       mole.y = f.r; mole.vy = 0;
       if (f.r - mole.from > 1.2) { shake = Math.max(shake, 5); burst(f.r + .5, f.c, '#EFEAF5', 8, .6); }
@@ -414,7 +485,7 @@ const View = (() => {
   };
 
   const draw = (s, dt, { target, busy, pace = 1, hint, focus }) => {
-    clock += dt;
+    clock += dt; drift = Core.world(s).drift;
     if (busy) swing += dt * Math.min(12, Core.hitRate(s) * pace) * 6.28;
     const goal = camGoal(s);
     camY = camY === null || calm.matches ? goal : camY + (goal - camY) * (1 - Math.exp(-dt * 7));
@@ -424,7 +495,7 @@ const View = (() => {
     if (shake && !calm.matches) g.translate((Math.random() - .5) * shake, (Math.random() - .5) * shake);
     const r0 = Math.floor(camY / S), r1 = Math.ceil((camY + H) / S);
     for (let r = Math.max(0, r0); r <= r1; r++) {
-      const k = shades(Core.layer(r)), y = r * S - camY;
+      const k = shades(Core.layer(s, r)), y = r * S - camY;
       g.fillStyle = k.wall; g.fillRect(-9, y, W + 18, S + 1);
       g.fillStyle = k.bg; g.fillRect(ox, y, S * C.cols, S + 1);
       if (ox > 12) for (const side of [0, 1]) for (let i = 0; i < ox / S; i++) { // parois
@@ -432,7 +503,7 @@ const View = (() => {
         box(side ? ox + S * C.cols + i * S + v * S * .4 : ox - (i + 1) * S + v * S * .4, y + S * (.2 + v * .4), w, S * .2, S * .1, k.bg);
       }
     }
-    surface();
+    surface(s);
     for (let r = Math.max(s.top, r0); r <= r1; r++) for (let c = 0; c < C.cols; c++) {
       const x = Core.cell(s, r, c); if (x && x.hp > 0) block(s, r, c, x);
     }
@@ -450,7 +521,7 @@ const View = (() => {
     for (const b of bolts) zigzag(ox + mole.x * S, (mole.y + .3) * S - camY, ox + (b.c + .5) * S, (b.r + .5) * S - camY, S * .5, S * .08, Math.floor(b.t * 20));
     drawChain(s);
     bits = bits.filter(b => (b.t -= dt) > 0);
-    for (const b of bits) { b.x += b.vx * dt; b.y += b.vy * dt; b.vy += 26 * dt; const z = b.z * S * Math.min(1, b.t * 4); g.fillStyle = b.f; g.fillRect(ox + b.x * S - z / 2, b.y * S - camY - z / 2, z, z); }
+    for (const b of bits) { b.x += b.vx * dt; b.y += b.vy * dt; b.vy += drift * dt; const z = b.z * S * Math.min(1, b.t * 4); g.fillStyle = b.f; g.fillRect(ox + b.x * S - z / 2, b.y * S - camY - z / 2, z, z); }
     texts = texts.filter(t => (t.t -= dt) > 0);
     g.textAlign = 'center'; g.lineJoin = 'round';
     for (const t of texts) {
@@ -475,8 +546,8 @@ const View = (() => {
 
   const burst = (r, c, f, n, p = 1) => {
     if (calm.matches) return;
-    for (let i = 0; i < n && bits.length < 240; i++) bits.push({ x: c + .2 + Math.random() * .6, y: r + .2 + Math.random() * .6, vx: (Math.random() - .5) * 7 * p, vy: -Math.random() * 7 * p, z: .06 + Math.random() * .1, t: .35 + Math.random() * .35, f });
+    for (let i = 0; i < n && bits.length < 240; i++) bits.push({ x: c + .2 + Math.random() * .6, y: r + .2 + Math.random() * .6, vx: (Math.random() - .5) * 7 * p, vy: -Math.random() * (drift < 20 ? 4 : 7) * p, z: .06 + Math.random() * .1, t: (drift < 20 ? .7 : .35) + Math.random() * .35, f });
   };
   const text = (r, c, s, f = '#fff', z = 17, t = .7) => { if (texts.length > 40) texts.shift(); texts.push({ x: c + .5, y: r + .4, s, f, z, t, max: t }); };
-  return { draw, petArt, eggArt, wheel, planet, moon, ending, skeleton, fossilIcon, portrait, preview, flash: () => { flash = 1; }, cellAt, burst, text, shake: v => { shake = Math.max(shake, v); }, reset: () => { camY = null; mole.x = 2.5; mole.y = -1; mole.col = 2; bits = []; texts = []; bolts = []; }, bolt: (r, c) => { bolts.push({ r, c, t: .22 }); }, col: () => mole.col, mole: () => ({ ...mole }), home: s => { const f = footing(s, null); mole.col = f.c; mole.x = f.c + .5; mole.y = f.r; mole.vy = 0; }, point: (r, c) => ({ x: ox + (c + .5) * S, y: (r + .5) * S - camY }) };
+  return { draw, petArt, eggArt, wheel, planet, moon, ending, launch, skeleton, fossilIcon, portrait, preview, flash: () => { flash = 1; }, cellAt, burst, text, shake: v => { shake = Math.max(shake, v); }, reset: () => { camY = null; mole.x = 2.5; mole.y = -1; mole.col = 2; bits = []; texts = []; bolts = []; }, bolt: (r, c) => { bolts.push({ r, c, t: .22 }); }, col: () => mole.col, mole: () => ({ ...mole }), home: s => { const f = footing(s, null); mole.col = f.c; mole.x = f.c + .5; mole.y = f.r; mole.vy = 0; }, point: (r, c) => ({ x: ox + (c + .5) * S, y: (r + .5) * S - camY }) };
 })();
