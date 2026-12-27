@@ -46,7 +46,7 @@ def wait(text, seconds=60, gone=False):
         time.sleep(1)
     shot("echec")
     print("\n".join(e[0] for e in seen))
-    crash = "\n".join(line for line in shell("logcat -d").splitlines() if re.search(r"AndroidRuntime|DEBUG  |chromium|Capacitor", line))
+    crash = "\n".join(line for line in shell("logcat -d").splitlines() if re.search(r" [EF] AndroidRuntime|DEBUG  |chromium|Capacitor", line))
     print(crash[-4000:])
     print(f"::error::Android : « {text} » {'toujours présent' if gone else 'introuvable'}")
     sys.exit(1)
