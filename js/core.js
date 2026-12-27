@@ -12,7 +12,7 @@ const Core = (() => {
     seed: (Math.random() * 2 ** 31) | 0,
     top: 0, front: -1, rows: [],   // rows[0] est la ligne « top »
     best: 0, goal: 0, gems: 0, perks: Object.fromEntries(C.perks.map(p => [p.id, 0])), runs: 0, bonusIn: C.events.first, eventIn: C.mineEvents.first, ev: null, seen: {},
-    stats: { dug: 0, ores: 0, chests: 0, specials: 0, caught: 0, gens: 0, days: 0, bestChain: 0 }, feats: Object.fromEntries(C.feats.map(f => [f.id, 0])), quest: null,
+    stats: { dug: 0, ores: 0, chests: 0, specials: 0, caught: 0, gens: 0, days: 0, bestChain: 0 }, feats: Object.fromEntries(C.feats.map(f => [f.id, 0])), quest: null, login: { day: '', n: 0 },
     blue: 0, own: { skins: { base: true }, picks: { base: true } }, wear: { skins: 'base', picks: 'base' },
     chain: 0, slip: 0, bones: Object.fromEntries(C.fossils.list.map(f => [f.id, Array(C.fossils.parts).fill(false)])), megas: {}, mega: null,
     fam: { own: {}, on: {}, free: 0, dry: 0 }, ended: 0, time: 0, lastSeen: Date.now(), sound: true, auto: true,
@@ -490,7 +490,7 @@ const Core = (() => {
   };
   const look = s => ({ skin: byId(C.skins, s.wear.skins), pick: byId(C.picks, s.wear.picks) });
   // Ce qui survit à un rebirth
-  const KEEP = ['gems', 'perks', 'blue', 'bonusIn', 'eventIn', 'own', 'wear', 'megas', 'mega', 'bones', 'fam', 'ended', 'runs', 'best', 'seen', 'stats', 'feats', 'quest', 'goal',
+  const KEEP = ['gems', 'perks', 'blue', 'bonusIn', 'eventIn', 'own', 'wear', 'megas', 'mega', 'bones', 'fam', 'ended', 'runs', 'best', 'seen', 'stats', 'feats', 'quest', 'login', 'goal',
     'sound', 'auto', 'time', 'blocks', 'crits', 'powersUsed', 'earned'];
   const rebirth = s => {
     const n = gemsFor(depth(s));
@@ -561,6 +561,26 @@ const Core = (() => {
     s.quest = { day: today, id: q.id, base: stat(s, q.id), claimed: false };
     return late;
   };
+  // --- Cadeaux de connexion ---
+  // s.login : { day, n }, date du dernier cadeau reçu et nombre de cadeaux reçus depuis le début.
+  const loginReady = (s, today) => {
+    if (s.login.day > today) s.login.day = today; // horloge du téléphone reculée : on n'attend pas plus que demain
+    return s.login.day !== today;
+  };
+  // Les 7 cadeaux de la série en cours. money est calculé à la profondeur actuelle.
+  const loginDays = (s, today) => {
+    const ready = loginReady(s, today), len = C.login.days.length, at = ready ? s.login.n % len : (s.login.n - 1) % len;
+    return C.login.days.map((d, i) => ({ ...d, day: i + 1, money: d.money ? giftOf(s, d.money) : 0, got: i < at || (i === at && !ready), now: i === at && ready }));
+  };
+  const claimLogin = (s, today) => {
+    const d = loginDays(s, today).find(x => x.now);
+    if (!d) return null;
+    if (d.money) earn(s, d.money);
+    s.gems += d.gems || 0; s.fam.free += d.eggs || 0;
+    for (const id in d.stock) s.stock[id] = Math.min(9, s.stock[id] + d.stock[id]);
+    s.login = { day: today, n: s.login.n + 1 };
+    return d;
+  };
   const feat = (s, id) => {
     const f = byId(C.feats, id), i = s.feats[id], last = i >= f.tiers.length, [need, gems] = f.tiers[last ? i - 1 : i];
     return { ...f, tier: i, need, gems, have: Math.min(need, stat(s, f.stat)), over: last, done: !last && stat(s, f.stat) >= need };
@@ -586,6 +606,7 @@ const Core = (() => {
     if (!d.stats) s.stats.gens = C.generators.reduce((a, g) => a + Math.floor(num(d.gen?.[g.id], 0, 4000)), 0); // partie d'avant les succès
     for (const f of C.feats) s.feats[f.id] = Math.floor(num(d.feats?.[f.id], 0, f.tiers.length));
     if (/^\d{4}-\d\d-\d\d$/.test(d.quest?.day) && byId(C.daily.list, d.quest.id)) s.quest = { day: d.quest.day, id: d.quest.id, base: num(d.quest.base, 0, 1e9), claimed: d.quest.claimed === true };
+    if (/^\d{4}-\d\d-\d\d$/.test(d.login?.day)) s.login = { day: d.login.day, n: Math.floor(num(d.login.n, 0, 1e6)) };
     s.blue = Math.floor(num(d.blue, 0, 1e9)); s.bonusIn = num(d.bonusIn, C.events.first, C.events.every[1]);
     s.eventIn = num(d.eventIn, C.mineEvents.first, C.mineEvents.every[1]); // un événement en cours n'est pas repris
     for (const kind of ['skins', 'picks']) for (const x of C[kind]) {
@@ -634,6 +655,6 @@ const Core = (() => {
   const create = () => { const s = newState(); ensureRows(s); return s; };
   return { C, byId, create, load, save, layer, layerIndex, isGate, rockValue, maxHp, cell, isEmpty, lost, overhead, exposed, damage, damageAt, hitRate, rateAt,
     crit, critAt, tradeAt, gain, mileMult, genRate, passive, basePassive, depth, upgradeQuote, genQuote, buyUpgrade, buyGen, genVisible, hit,
-    powerCost, canPower, usePower, catchEvent, mineEvent, startEvent, stepEvent, grabNugget, hitThief, tick, offline, gemsFor, autoShare, perkCost, buyPerk, nextGem, buyBlue, wear, wearMega, area, burn, chainMult, complete, skeletons, look, isHeart, slack, petValue, canEgg, openEgg, wearPet, rebirth, goal, checkGoal, daily, questInfo, claimQuest, feat, claimFeat, rewards, heat, unseen, discover, rnd };
+    powerCost, canPower, usePower, catchEvent, mineEvent, startEvent, stepEvent, grabNugget, hitThief, tick, offline, gemsFor, autoShare, perkCost, buyPerk, nextGem, buyBlue, wear, wearMega, area, burn, chainMult, complete, skeletons, look, isHeart, slack, petValue, canEgg, openEgg, wearPet, rebirth, goal, checkGoal, daily, questInfo, claimQuest, loginReady, loginDays, claimLogin, feat, claimFeat, rewards, heat, unseen, discover, rnd };
 })();
 if (typeof module !== 'undefined') module.exports = Core;
