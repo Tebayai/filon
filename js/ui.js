@@ -98,7 +98,7 @@
     set($('presBtn').querySelector('.fx'), sh ? `Rebirth : +${fmt(sh)} gemmes` : `Rebirth à ${C.rebirth.depth} m`);
     $('shopBtn').classList.toggle('dot', C.perks.some(p => { const k = Core.perkCost(S, p.id); return k !== null && k <= S.gems; }));
 
-    $('questBtn').classList.toggle('dot', Core.rewards(S) + S.fam.free > 0);
+    $('questBtn').classList.toggle('dot', Core.rewards(S) + S.fam.free > 0 || Core.loginReady(S, today()));
     for (const { p, el, cd, stock, cost } of powEls) {
       const a = S.active[p.id] || 0, k = S.cool[p.id] || 0, ok = Core.canPower(S, p.id);
       el.classList.toggle('ok', ok && !a); el.classList.toggle('on', a > 0); el.classList.toggle('wait', a > 0 || k > 0); el.setAttribute('aria-disabled', !ok);
@@ -458,13 +458,28 @@
     };
     requestAnimationFrame(step);
   };
+  // --- Cadeaux de connexion ---
+  const giftLines = d => [d.eggs && (d.eggs > 1 ? `${d.eggs} œufs` : '1 œuf'), d.money && `+${fmt(d.money)}${icon('coin')}`, d.gems && `+${d.gems} gemmes`,
+    ...Object.entries(d.stock || {}).map(([id, n]) => `${n} ${Core.byId(C.powers, id).name}${n > 1 ? 's' : ''}`)].filter(Boolean);
+  const openLogin = () => {
+    const days = Core.loginDays(S, today()), now = days.find(d => d.now), last = days.filter(d => d.got).pop(), egg = !now && last.eggs;
+    open(`<div class="shophead"><h2>${now ? 'Cadeau du jour' : 'Cadeau reçu !'}</h2><button class="x" data-a="close" aria-label="Fermer">×</button></div>
+      <p>${now ? 'Reviens chaque jour, les cadeaux grossissent. Un jour manqué ne fait rien perdre.' : `Prochain cadeau dans ${span(untilMidnight())}.`}</p>
+      <ol class="gifts">${days.map(d => `<li class="${d.now ? 'now' : d.got ? 'got' : ''}"${d.now ? ' aria-current="step"' : ''}><small>Jour ${d.day}</small>${icon(d.icon)}<span class="num">${d.got && d !== last ? 'Reçu' : giftLines(d).map(x => `<b>${x}</b>`).join('')}</span>${d.got ? '<i role="img" aria-label="Reçu"></i>' : ''}</li>`).join('')}</ol>
+      <div class="row">${now ? '<button class="btn main" data-a="take" autofocus>Récupérer</button>' : `${egg && S.fam.free ? '<button class="btn pink" data-a="egg">Ouvrir mon œuf</button>' : ''}<button class="btn main" data-a="close">Continuer à creuser</button>`}</div>`, {
+      take: () => { const d = Core.claimLogin(S, today()); if (d) { Sound.unlock(); Sound.play(d.eggs ? 'discover' : 'win'); persist(); refresh(); } openLogin(); dlg.querySelector('.row .btn').focus(); },
+      egg: () => { questTab = 'amis'; spin = null; openQuests(); },
+    });
+    dlg.classList.add('login');
+  };
   const openQuests = () => {
-    const q = Core.questInfo(S), scroll = dlg.classList.contains('shop') ? dlg.scrollTop : 0, can = q.done && !q.claimed;
+    const q = Core.questInfo(S), scroll = dlg.classList.contains('shop') ? dlg.scrollTop : 0, can = q.done && !q.claimed, gift = Core.loginDays(S, today()).find(d => d.now);
     // À récupérer d'abord, terminés à la fin
     const list = C.feats.map(f => Core.feat(S, f.id)).sort((a, b) => (b.done - a.done) || (a.over - b.over));
     const tabs = [['quetes', 'Quêtes'], ['musee', 'Musée'], ['amis', 'Familiers']];
     open(`<div class="shoptop"><div class="shophead"><h2>${tabs.find(x => x[0] === questTab)[1]}</h2><span class="purse num">${icon('gemme')}${fmt(S.gems)}</span><button class="x" data-a="close" aria-label="Fermer">×</button></div>
       <div class="shoptabs" role="tablist">${tabs.map(([id, name]) => `<button role="tab" data-quest="${id}" aria-selected="${id === questTab}">${name}</button>`).join('')}</div></div>` + (questTab === 'musee' ? museum() : questTab === 'amis' ? friends() : `
+      <button class="item perk giftline${gift ? ' ok' : ''}" data-login>${icon('ev-cadeau')}<span><strong>Cadeau du jour</strong><span class="fx">${gift ? `Jour ${gift.day} sur ${C.login.days.length}` : `Prochain dans ${span(untilMidnight())}`}</span></span><span class="buy">${gift ? 'Ouvrir' : 'Voir'}</span></button>
       <div class="quest${can ? ' ok' : ''}"><div><strong>Quête du jour</strong><p>${q.text}</p><span class="bar"><i style="transform:scaleX(${q.have / q.need})"></i></span></div>
         <button class="buy num" data-claim="daily" aria-disabled="${!can}">${q.claimed ? 'Fait' : icon('gemme') + '+' + C.daily.gems}</button>
         <small>${q.claimed ? 'Bravo !' : `${q.have} / ${q.need}.`} Nouvelle quête dans ${span(untilMidnight())}.</small></div>
@@ -478,6 +493,7 @@
   dlg.addEventListener('click', e => {
     const tab = e.target.closest('[data-quest]')?.dataset.quest;
     if (tab) { questTab = tab; spin = null; openQuests(); dlg.scrollTop = 0; dlg.querySelector(`[data-quest=${tab}]`).focus(); return; }
+    if (e.target.closest('[data-login]')) return openLogin();
     if (e.target.closest('[data-egg]')) return turnWheel();
     const pet = e.target.closest('[data-pet]')?.dataset.pet;
     if (pet) { if (!(spin && !spin.over) && Core.wearPet(S, pet)) { Sound.unlock(); Sound.play('buy'); persist(); refresh(); openQuests(); dlg.querySelector(`[data-pet=${pet}]`).focus(); } return; }
@@ -486,14 +502,15 @@
     Sound.unlock(); Sound.play('win'); persist(); refresh(); openQuests();
     dlg.querySelector(`[data-claim=${id}]`)?.focus();
   });
-  $('questBtn').addEventListener('click', () => { spin = null; if (S.fam.free && !Core.rewards(S)) questTab = 'amis'; openQuests(); });
+  $('questBtn').addEventListener('click', () => { spin = null; if (Core.loginReady(S, today())) questTab = 'quetes'; else if (S.fam.free && !Core.rewards(S)) questTab = 'amis'; openQuests(); });
   // Annonce un succès ou une quête au moment où l'objectif est atteint, une seule fois.
   let told = null;
   const announce = () => {
     const late = Core.daily(S, today()); if (late) toast('Quête d’hier récupérée', `+${late} gemmes roses`);
     const q = Core.questInfo(S), ready = C.feats.map(f => Core.feat(S, f.id)).filter(f => f.done).map(f => [`${f.id}${f.tier}`, `Succès : ${f.name}`, f.gems]);
+    if (S.blocks >= C.login.from && Core.loginReady(S, today())) ready.push([`l${today()}`, 'Cadeau du jour']);
     if (q.done && !q.claimed) ready.push([`q${S.quest.day}`, 'Quête du jour terminée', C.daily.gems]);
-    for (const [key, title, gems] of ready) if (told && !told.has(key)) { toast(title, `+${gems} gemme${gems > 1 ? 's' : ''} à récupérer`); Sound.play('win'); }
+    for (const [key, title, gems] of ready) if (told && !told.has(key)) { toast(title, gems ? `+${gems} gemme${gems > 1 ? 's' : ''} à récupérer` : 'Il t’attend dans le trophée'); Sound.play('win'); }
     told = new Set([...(told || []), ...ready.map(x => x[0])]);
   };
 
@@ -516,11 +533,18 @@
     const el = dlg.querySelector('.scene'), t0 = performance.now(), step = now => { if (!el.isConnected || !dlg.open) return; View.ending(el, S, (now - t0) / 1000); requestAnimationFrame(step); };
     requestAnimationFrame(step);
   };
-  // Un œuf offert attend : on l'annonce une fois la fenêtre fermée
+  // Lance fn quand plus aucune fenêtre n'est ouverte
+  const whenClosed = fn => { if (dlg.open) dlg.addEventListener('close', () => whenClosed(fn), { once: true }); else fn(); };
+  // Le cadeau du jour s'ouvre tout seul une fois par date, au lancement ou au retour dans le jeu. Ensuite, il attend dans le trophée.
+  let offered = '';
+  const offerLogin = () => whenClosed(() => {
+    if (offered === today() || S.blocks < C.login.from || !Core.loginReady(S, today())) return;
+    offered = today(); openLogin();
+  });
+  // Un œuf offert attend : on l'annonce une fois les fenêtres fermées
   const hintEgg = () => {
     if (!S.fam.free) return;
-    const tell = () => S.fam.free && card('Cadeau', 'Un œuf t’attend', 'Ouvre le trophée, onglet Familiers, et tourne la roue.', el => View.eggArt(el, '#F27DB2'));
-    if (dlg.open) dlg.addEventListener('close', tell, { once: true }); else tell();
+    whenClosed(() => S.fam.free && card('Cadeau', 'Un œuf t’attend', 'Ouvre le trophée, onglet Familiers, et tourne la roue.', el => View.eggArt(el, '#F27DB2')));
   };
 
   const welcome = away => {
@@ -556,7 +580,7 @@
   };
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { release(); persist(); return; }
-    welcome(Core.offline(S, Date.now())); last = performance.now(); refresh(); // l'onglet caché ne tourne pas : on rattrape ici
+    welcome(Core.offline(S, Date.now())); offerLogin(); last = performance.now(); refresh(); // l'onglet caché ne tourne pas : on rattrape ici
   });
   addEventListener('pagehide', persist);
 
@@ -569,7 +593,7 @@
     S = s || Core.create();
     const away = Core.offline(S, Date.now()), late = Core.daily(S, today());
     if (late) toast('Quête d’hier récupérée', `+${late} gemmes roses`);
-    View.home(S); Sound.set(S.sound); setQty(1); persist(); welcome(away); hintEgg();
+    View.home(S); Sound.set(S.sound); setQty(1); persist(); welcome(away); offerLogin(); hintEgg();
     last = performance.now(); requestAnimationFrame(frame);
     if (location.hash === '#test') window.__filon = { get S() { return S; }, Events, Drops, View, Core, swap, start: id => { show(Core.startEvent(S, id)); refresh(); } }; // pour les tests automatiques
   };

@@ -145,6 +145,21 @@ const CONFIG = {
       { id: 'voleur',   icon: 'voleur',   name: 'Au voleur !',      seconds: 15, c: '#4A3F6B', text: 'Touche-le {n} fois', taps: 5, hit: { blocks: 2, seconds: 2 }, gift: { blocks: 15, seconds: 15 }, gems: 1 },
     ],
   },
+  // Cadeaux de connexion : un par date, dans l'ordre, puis on recommence. Un jour manqué ne fait rien perdre.
+  // from : blocs cassés avant de le proposer à un nouveau joueur.
+  // money { blocks, seconds } : blocs de roche + secondes de revenu passif ; stock : pouvoirs offerts ; eggs : œufs de familier.
+  login: {
+    from: 40,
+    days: [
+      { icon: 'coin',      money: { blocks: 40, seconds: 120 } },
+      { icon: 'gemme',     gems: 3 },
+      { icon: 'dynamite',  money: { blocks: 100, seconds: 300 }, stock: { dynamite: 2 } },
+      { icon: 'gemme',     gems: 6 },
+      { icon: 'frenesie',  money: { blocks: 250, seconds: 900 }, stock: { frenesie: 2 } },
+      { icon: 'gemme',     gems: 10 },
+      { icon: 'oeuf',      eggs: 1, gems: 20 },
+    ],
+  },
   // Quête du jour : une par date, tirée dans cette liste. from : record minimal pour qu'elle puisse sortir.
   daily: {
     gems: 5,
