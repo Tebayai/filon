@@ -30,8 +30,9 @@ const View = (() => {
   const camGoal = s => (s.front + 1) * S - H * (innerWidth <= 640 ? .58 : .5); // plus bas sur téléphone, sous l'objectif
   const cellAt = (px, py) => ({ c: Math.floor((px - ox) / S), r: Math.floor((py + camY) / S) });
 
+  const GOLD = { c: '#FFC531', hi: '#FFF0B8', lo: '#B9720A', dot: '#E09A12', far: '#D9A02C', farLo: '#9C6A1A' };
   const block = (s, r, c, x) => {
-    const k = shades(Core.layer(r)), px = ox + c * S, py = r * S - camY, open = Core.exposed(s, r, c), gate = Core.isGate(r), rad = S * .1;
+    const gold = x.gold && x.t === 'roche', k = gold ? GOLD : shades(Core.layer(r)), px = ox + c * S, py = r * S - camY, open = Core.exposed(s, r, c), gate = Core.isGate(r), rad = S * .1;
     box(px + 1, py + 1, S - 2, S - 2, rad, open ? k.lo : k.farLo);
     box(px + 1, py + 1, S - 2, S * .88, rad, open ? k.c : k.far);
     if (open) box(px + S * .1, py + S * .07, S * .8, S * .055, 3, k.hi);
@@ -54,6 +55,13 @@ const View = (() => {
     const left = x.hp / Core.maxHp(r, x.t);
     if (x.ice) { box(px + 1, py + 1, S - 2, S - 4, rad, 'rgba(185,230,247,.5)'); poly([[px + S * .08, py + S * .5], [px + S * .5, py + S * .08], [px + S * .68, py + S * .08], [px + S * .08, py + S * .68]], 'rgba(255,255,255,.45)'); }
     if (left < .999) cracks(px, py, 1 - left, s.seed, r, c);
+    const mark = s.ev?.id, beat = calm.matches ? .5 : (Math.sin(clock * 6 + r + c) + 1) / 2;
+    if (gold) star(px + S * (.3 + ((r + c) % 3) * .2), py + S * .36, S * (.1 + beat * .1), '#fff');
+    if (mark === 'minerais' && (x.t === 'coffre' || Core.byId(C.ores, x.t))) star(px + S * .8, py + S * .2, S * (.12 + beat * .07), '#fff');
+    if (mark === 'boum' && open) { // mèche allumée : ce bloc va sauter
+      box(px + 1, py + 1, S - 2, S - 4, rad, `rgba(242,84,91,${.18 + beat * .22})`);
+      if (x.t === 'roche') { oval(px + S * .5, py + S * .53, S * .17, S * .17, '#2E2240'); oval(px + S * .44, py + S * .47, S * .045, S * .045, '#8E8AA6'); g.strokeStyle = '#2E2240'; g.lineWidth = S * .05; g.beginPath(); g.moveTo(px + S * .58, py + S * .38); g.lineTo(px + S * .67, py + S * .27); g.stroke(); star(px + S * .69, py + S * .24, S * (.07 + beat * .07), '#FFC531'); }
+    }
     if (x.burn > 0) { box(px + 1, py + 1, S - 2, S - 4, rad, 'rgba(242,84,59,.25)'); for (let i = 0; i < 3; i++) flame(px + S * (.22 + i * .28), py + S * .9, S * (i === 1 ? .42 : .3), r * 7 + c * 3 + i); }
   };
   const ore = (o, px, py, seed, r, c) => {
@@ -451,6 +459,10 @@ const View = (() => {
       g.strokeStyle = '#2E2240'; g.lineWidth = 5; g.strokeText(t.s, x, y); g.fillStyle = t.f; g.fillText(t.s, x, y);
     }
     g.globalAlpha = 1;
+    if (s.ev) { // cadre de couleur tant qu'un événement dure
+      const e = Core.mineEvent(s.ev.id), late = s.ev.left < 4 && !calm.matches;
+      g.globalAlpha = late ? .35 + .5 * Math.abs(Math.sin(clock * 7)) : .8; g.strokeStyle = e.c; g.lineWidth = 12; g.strokeRect(0, 0, W, H); g.globalAlpha = 1;
+    }
     if (flash > 0) { flash -= dt * 2.2; if (!calm.matches) { g.fillStyle = `rgba(255,240,184,${Math.max(0, flash) * .8})`; g.fillRect(-9, -9, W + 18, H + 18); } }
     if (hint) { // doigt qui montre où appuyer
       const x = ox + hint.c * S + S * .5, y = hint.r * S - camY + S * .5, k = calm.matches ? 0 : (Math.sin(clock * 5) + 1) / 2;

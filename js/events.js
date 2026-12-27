@@ -32,9 +32,10 @@ const Events = (() => {
 
   // active : faux pendant le tutoriel ou quand une fenêtre est ouverte. Le bonus se fige alors sans perdre de temps.
   // s.bonusIn : attente avant le prochain, enregistrée avec la partie pour que recharger la page n'en donne pas un de plus.
-  const step = (dt, active, s) => {
+  // hold : un événement de la mine est en cours, le prochain bonus attend sa fin.
+  const step = (dt, active, s, hold) => {
     if (!active) return;
-    if (!now) { if ((s.bonusIn -= dt) <= 0) { s.bonusIn = rand(...E.every); spawn(); } return; }
+    if (!now) { if (hold) return; if ((s.bonusIn -= dt) <= 0) { s.bonusIn = rand(...E.every); spawn(); } return; }
     const o = now;
     if ((o.life -= dt) <= 0) { remove(); return; }
     const maxX = innerWidth - SIZE, floor = innerHeight - SIZE;
