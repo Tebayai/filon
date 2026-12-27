@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Filon</title>
-<meta name="claude:search" content="Filon est un jeu de minage incrémental en français. On reste appuyé pour creuser des blocs de plus en plus durs avec une taupe mineuse, on achète des améliorations, des pouvoirs, des générateurs d'argent passif et, après un rebirth, des bonus permanents contre des gemmes roses. Aplats colorés, boutons jaunes. Genre : idle game, clicker, tycoon de mine.">
+<meta name="claude:search" content="Filon est un jeu de minage incrémental en français. On reste appuyé pour creuser des blocs de plus en plus durs avec une taupe mineuse, on achète des améliorations, des pouvoirs, des générateurs d'argent passif et, après un rebirth, des bonus permanents contre des gemmes roses. Au cœur de la Terre, la taupe décolle vers un deuxième monde, la Lune, où elle saute. Aplats colorés, boutons jaunes. Genre : idle game, clicker, tycoon de mine.">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -13,7 +13,7 @@
     <canvas id="cv" tabindex="0" aria-label="Mine : reste appuyé sur un bloc pour creuser. Au clavier : flèches pour viser, espace pour creuser."></canvas>
     <header id="hud">
       <div class="cash"><svg class="coin" aria-hidden="true"><use href="#i-coin"/></svg><div><b id="money">0</b><span id="persec">+0 / s</span></div></div>
-      <button class="depth" id="mapBtn" aria-label="Carte des mondes"><b id="depth">0 m</b><span><svg aria-hidden="true"><use href="#i-monde"/></svg><span id="layer">Terre</span></span></button>
+      <button class="depth" id="mapBtn" aria-label="Carte des mondes"><b id="depth">0 m</b><span><svg aria-hidden="true"><use id="worldIcon" href="#i-monde"/></svg><span id="layer">Terre</span></span><i></i></button>
       <button id="shopBtn" aria-label="Boutique"><svg aria-hidden="true"><use href="#i-boutique"/></svg><i></i></button>
       <button id="menuBtn" aria-label="Menu"><svg aria-hidden="true"><use href="#i-menu"/></svg></button>
     </header>
@@ -70,6 +70,7 @@
   <symbol id="i-coffre" viewBox="0 0 40 40"><rect x="3" y="7" width="34" height="28" rx="5" fill="#2E2240"/><path d="M6 18v-4a4 4 0 014-4h20a4 4 0 014 4v4z" fill="#F2545B"/><path d="M6 21h28v11H6z" fill="#D93E47"/><rect x="16" y="16" width="8" height="10" rx="2" fill="#FFC531"/></symbol>
   <symbol id="i-geode" viewBox="0 0 40 40"><circle cx="20" cy="20" r="18" fill="#2E2240"/><circle cx="20" cy="20" r="15.500" fill="#8E8AA6"/><circle cx="20" cy="20" r="12" fill="#4A3370"/><path d="M10 25l4-11 5 13z" fill="#A483D1"/><path d="M16 28l5-18 6 17z" fill="#D9C6F2"/><path d="M23 27l6-10 1 8z" fill="#A483D1"/></symbol>
   <symbol id="i-monde" viewBox="0 0 40 40"><circle cx="20" cy="20" r="19" fill="#2E2240"/><circle cx="20" cy="20" r="16" fill="#6FBF73"/><circle cx="20" cy="20" r="12.500" fill="#C98A55"/><circle cx="20" cy="20" r="8.500" fill="#E2683C"/><circle cx="20" cy="20" r="4.500" fill="#FFE27A"/></symbol>
+  <symbol id="i-lune" viewBox="0 0 40 40"><circle cx="20" cy="20" r="19" fill="#2E2240"/><circle cx="20" cy="20" r="16" fill="#C9C6DA"/><circle cx="14" cy="14" r="4.500" fill="#A3A0B4"/><circle cx="26" cy="19" r="3.500" fill="#A3A0B4"/><circle cx="17" cy="27" r="4" fill="#A3A0B4"/><circle cx="27" cy="29" r="2" fill="#A3A0B4"/></symbol>
   <symbol id="i-oeuf" viewBox="0 0 40 40"><path d="M20 2c10 0 16 13 16 21 0 9-7 15-16 15S4 32 4 23C4 15 10 2 20 2z" fill="#2E2240"/><path d="M20 5c8 0 13 11 13 18 0 7-5 12-13 12S7 30 7 23C7 16 12 5 20 5z" fill="#FFF6DC"/><circle cx="15" cy="17" r="3.500" fill="#FFC531"/><circle cx="25" cy="13" r="2.500" fill="#FFC531"/><circle cx="26" cy="25" r="4" fill="#FFC531"/><circle cx="16" cy="28" r="3" fill="#FFC531"/></symbol>
   <symbol id="i-chaine" viewBox="0 0 40 40"><path d="M3 25l5-9 9 2 3 9-8 7z" fill="#C2447F"/><path d="M3 25l5-9 5 9-1 9z" fill="#F9A8CC"/><path d="M13 14l6-10 10 3 2 9-9 6z" fill="#E09A12"/><path d="M13 14l6-10 4 9-1 9z" fill="#FFF0B8"/><path d="M23 29l5-8 8 2 2 8-7 6z" fill="#2A5DB8"/><path d="M23 29l5-8 4 8-1 8z" fill="#9CC8FF"/></symbol>
   <symbol id="i-os" viewBox="0 0 40 40"><g transform="rotate(-40 20 20)"><g fill="#2E2240"><rect x="8" y="14" width="24" height="12"/><circle cx="8" cy="15" r="6.500"/><circle cx="8" cy="25" r="6.500"/><circle cx="32" cy="15" r="6.500"/><circle cx="32" cy="25" r="6.500"/></g><g fill="#FFF6DC"><rect x="8" y="16.500" width="24" height="7"/><circle cx="8" cy="15.500" r="4.500"/><circle cx="8" cy="24.500" r="4.500"/><circle cx="32" cy="15.500" r="4.500"/><circle cx="32" cy="24.500" r="4.500"/></g></g></symbol>

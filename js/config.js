@@ -5,22 +5,43 @@ const CONFIG = {
   layerSize: 25,
   rock: { hp: 7, hpGrowth: 1.08, value: 1, valueGrowth: 1.065, gateHp: 4, softStart: 0.36, deep: 150, deepGrowth: 1.038,
     ease: { from: 40, to: 120, cut: 0.15 } }, // roche un peu plus tendre au milieu de la première descente, 15 % au plus fort
-  // Fin du niveau 1 : la dalle à cette profondeur est le cœur de la Terre. hp : dureté par rapport à une dalle.
-  heart: { depth: 250, hp: 1, gems: 100 },
-  // sp : surprises de la couche. Terre et Argile n'en ont pas, le temps d'apprendre à creuser.
-  layers: [
-    { name: 'Terre',      c: '#C98A55', bg: '#6E4630' },
-    { name: 'Argile',     c: '#DB7355', bg: '#74362F' },
-    { name: 'Calcaire',   c: '#DCC9A0', bg: '#77684F', sp: ['geode'] },
-    { name: 'Granit',     c: '#A3A0B4', bg: '#4F4B62', sp: ['gaz'] },
-    { name: 'Mousse',     c: '#7DB081', bg: '#365440', sp: ['champi'] },
-    { name: 'Glace',      c: '#94CFE3', bg: '#38657D', sp: ['givre'] },
-    { name: 'Améthyste',  c: '#A483D1', bg: '#4A3370', sp: ['geode', 'givre'] },
-    { name: 'Basalte',    c: '#6F6C85', bg: '#302D42', sp: ['gaz', 'champi'] },
-    { name: 'Magma',      c: '#E2683C', bg: '#6B2420', sp: ['magma'] },
-    { name: 'Noyau',      c: '#F0A1B4', bg: '#7D3553', sp: ['geode', 'gaz', 'champi', 'givre', 'magma'] },
+  // Mondes. Chacun a sa propre partie (argent, améliorations, générateurs, profondeur) ; gemmes, bonus et familiers sont communs.
+  // heart : la dalle à cette profondeur finit le niveau et donne « gems ». rock : ce qui change par rapport aux réglages de la roche.
+  // gems : gemmes d'un rebirth par rapport à la Terre. reach : blocs que la taupe atteint au-dessus de sa tête.
+  // fall : vitesse de chute, drift : gravité des éclats (affichage seulement).
+  // sp : surprises de la couche. Les premières couches n'en ont pas, le temps d'apprendre à creuser.
+  worlds: [
+    {
+      id: 'terre', name: 'La Terre', heart: { depth: 250, gems: 100 }, gems: 1, reach: 1, fall: 38, drift: 26, fossils: true,
+      layers: [
+        { name: 'Terre',      c: '#C98A55', bg: '#6E4630' },
+        { name: 'Argile',     c: '#DB7355', bg: '#74362F' },
+        { name: 'Calcaire',   c: '#DCC9A0', bg: '#77684F', sp: ['geode'] },
+        { name: 'Granit',     c: '#A3A0B4', bg: '#4F4B62', sp: ['gaz'] },
+        { name: 'Mousse',     c: '#7DB081', bg: '#365440', sp: ['champi'] },
+        { name: 'Glace',      c: '#94CFE3', bg: '#38657D', sp: ['givre'] },
+        { name: 'Améthyste',  c: '#A483D1', bg: '#4A3370', sp: ['geode', 'givre'] },
+        { name: 'Basalte',    c: '#6F6C85', bg: '#302D42', sp: ['gaz', 'champi'] },
+        { name: 'Magma',      c: '#E2683C', bg: '#6B2420', sp: ['magma'] },
+        { name: 'Noyau',      c: '#F0A1B4', bg: '#7D3553', sp: ['geode', 'gaz', 'champi', 'givre', 'magma'] },
+      ],
+    },
+    {
+      id: 'lune', name: 'La Lune', after: 'terre', heart: { depth: 200, gems: 200, skin: 'cosmo' }, 
+      rock: { hp: 300, hpGrowth: 1.15, deep: 45, deepGrowth: 1.035 }, gems: 2, reach: 2, fall: 13, drift: 5,
+      layers: [
+        { name: 'Régolithe',      c: '#C4C0D2', bg: '#4B4763' },
+        { name: 'Mer sombre',     c: '#7F88A6', bg: '#2C3150', sp: ['meteore'] },
+        { name: 'Cratère',        c: '#D9B48C', bg: '#5C4540', sp: ['air'] },
+        { name: 'Glace éternelle', c: '#8CC6E8', bg: '#27466B', sp: ['givre', 'meteore'] },
+        { name: 'Cristal',        c: '#8E7BE0', bg: '#33286A', sp: ['echo', 'air'] },
+        { name: 'Tunnels',        c: '#69B59A', bg: '#1F4A4A', sp: ['alien'] },
+        { name: 'Manteau',        c: '#D97C74', bg: '#5A2740', sp: ['meteore', 'echo', 'givre'] },
+        { name: 'Noyau lunaire',  c: '#E6A6E8', bg: '#5B2F78', sp: ['alien', 'air', 'echo', 'meteore'] },
+      ],
+    },
   ],
-  // from : profondeur d'apparition ; mult : valeur par rapport à la roche ; w : fréquence relative
+  // from : profondeur d'apparition ; mult : valeur par rapport à la roche ; w : fréquence relative ; on : monde, la Terre par défaut
   ores: [
     { id: 'charbon', name: 'Charbon', from: 0,   mult: 3,  w: 10, c: '#3A3346' },
     { id: 'cuivre',  name: 'Cuivre',  from: 8,   mult: 5,  w: 8,  c: '#F08A3C' },
@@ -31,6 +52,13 @@ const CONFIG = {
     // L'identifiant reste « diamant » pour les parties enregistrées, mais le joueur voit une émeraude :
     // le diamant bleu est la monnaie de la boutique.
     { id: 'diamant', name: 'Émeraude', from: 150, mult: 80, w: 0.9, c: '#2FBF7A' },
+    { on: 'lune', id: 'titane',   name: 'Titane',         from: 0,   mult: 3,  w: 10,  c: '#34509A' },
+    { on: 'lune', id: 'olivine',  name: 'Olivine',        from: 8,   mult: 5,  w: 8,   c: '#A6D93B' },
+    { on: 'lune', id: 'helium',   name: 'Hélium 3',       from: 25,  mult: 8,  w: 6,   c: '#4FE0E0' },
+    { on: 'lune', id: 'soleil',   name: 'Pierre de soleil', from: 50, mult: 14, w: 4,  c: '#FF9A2E' },
+    { on: 'lune', id: 'nebula',   name: 'Nébulite',       from: 75,  mult: 24, w: 2.5, c: '#FF4FA0' },
+    { on: 'lune', id: 'lunaire',  name: 'Pierre de lune', from: 110, mult: 40, w: 1.6, c: '#F4F0FF' },
+    { on: 'lune', id: 'etoile',   name: 'Poussière d’étoile', from: 150, mult: 80, w: 0.9, c: '#FFE04A' },
   ],
   // Plus la couche est longue à traverser, plus la chance monte, pour garder une surprise toutes les quelques minutes.
   // Surprises : chance par case, dureté et valeur par rapport à la roche. « at » : première apparition.
@@ -40,6 +68,11 @@ const CONFIG = {
     { id: 'champi', name: 'Champi turbo',  at: 100, chance: 0.065, hp: 1,   mult: 3, text: 'Ses spores triplent ta cadence pendant 6 secondes.' },
     { id: 'givre',  name: 'Givre',         at: 125, chance: 0.03,  hp: 2,   mult: 2, text: 'Un seul se brise et tout le groupe éclate. Plus il est grand, plus ça paie.' },
     { id: 'magma',  name: 'Magma vif',     at: 200, chance: 0.065, hp: 1.5, mult: 1, text: 'Une fortune à découvert, mais il refroidit. Fais vite !' },
+    { on: 'lune', id: 'meteore', name: 'Météorite', at: 25, chance: 0.04, hp: 3, mult: 6, text: 'Casse-la : elle perce un puits de {n} blocs, droit vers le bas.' },
+    { on: 'lune', id: 'air',     name: 'Bulle d’air', at: 50, chance: 0.04, hp: 1, mult: 3, text: 'Une bonne bouffée : tes pouvoirs sont prêts tout de suite, et un est offert.' },
+    { on: 'lune', id: 'echo',    name: 'Cristal écho', at: 100, chance: 0.04, hp: 2, mult: 5, text: 'Il résonne et brise tous les minerais autour de la taupe, même au-dessus.' },
+    // Il ne craint pas la force : il faut le toucher « alien.taps » fois, et il change de bloc à chaque fois.
+    { on: 'lune', id: 'alien',   name: 'Petit alien', at: 125, chance: 0.02, hp: 1, mult: 40, text: 'Il se téléporte quand tu le touches. Attrape-le {n} fois pour une gemme rose.' },
   ],
   // Chaîne de minerais : paliers [minerais d'affilée, multiplicateur]. slack : roches tolérées entre deux minerais.
   // Seul le bloc visé compte, jamais ceux cassés par une explosion ou une méga pioche.
@@ -90,7 +123,7 @@ const CONFIG = {
       { id: 'scarabee', role: 'gains', rarity: 'legendaire', name: 'Scarabée d’or',           art: 'scarabee', v: 0.75 },
     ],
   },
-  gasDamage: 30, turboSeconds: 6, comboMax: 12, heatSeconds: 12, heatMult: 30,
+  gasDamage: 30, turboSeconds: 6, drill: 4, alien: { taps: 3, gems: 1 }, comboMax: 12, heatSeconds: 12, heatMult: 30,
   oreChance: 0.2, oreHp: 1.5,
   chestChance: 0.012, chestMult: 25, chestPowerChance: 0.35,
   upgrades: [
@@ -176,13 +209,14 @@ const CONFIG = {
   // Succès par paliers : [objectif, gemmes roses]. stat : compteur suivi depuis le début, jamais remis à zéro.
   feats: [
     { id: 'fond',     icon: 'foreuse',  name: 'Spéléologue',  stat: 'best',     text: 'Descends à {n} m',              tiers: [[25, 1], [50, 2], [100, 4], [150, 6], [200, 8]] },
+    { id: 'lune',     icon: 'lune',     name: 'Astronaute',   stat: 'moon',     text: 'Descends à {n} m sur la Lune',  tiers: [[25, 5], [100, 10], [200, 20]] },
     { id: 'blocs',    icon: 'pioche',   name: 'Casseur',      stat: 'blocks',   text: 'Casse {n} blocs',               tiers: [[100, 1], [1000, 3], [10000, 8]] },
     { id: 'usine',    icon: 'wagonnet', name: 'Industriel',   stat: 'gens',     text: 'Installe {n} générateurs',      tiers: [[50, 2], [250, 5]] },
     { id: 'pouvoirs', icon: 'dynamite', name: 'Artificier',   stat: 'powers',   text: 'Utilise {n} pouvoirs',          tiers: [[10, 1], [100, 4]] },
     { id: 'crit',     icon: 'chance',   name: 'Coup de maître', stat: 'crits',  text: 'Réussis {n} coups critiques',   tiers: [[100, 1], [1000, 3]] },
     { id: 'coffres',  icon: 'coffre',   name: 'Pilleur',      stat: 'chests',   text: 'Ouvre {n} coffres',             tiers: [[10, 2], [50, 5]] },
     { id: 'bonus',    icon: 'ev-piece', name: 'Bons réflexes', stat: 'caught',  text: 'Attrape {n} bonus à l’écran',   tiers: [[3, 2], [25, 5]] },
-    { id: 'carnet',   icon: 'geode',    name: 'Explorateur',  stat: 'found',    text: 'Découvre {n} surprises',        tiers: [[2, 1], [5, 5]] },
+    { id: 'carnet',   icon: 'geode',    name: 'Explorateur',  stat: 'found',    text: 'Découvre {n} surprises',        tiers: [[2, 1], [5, 5], [9, 10]] },
     { id: 'rebirth',  icon: 'gemme',    name: 'Phénix',       stat: 'runs',     text: 'Rebirths : {n}',                tiers: [[1, 2], [5, 4], [20, 8]] },
     { id: 'style',    icon: 'boutique', name: 'Élégance',     stat: 'looks',    text: 'Cosmétiques achetés : {n}',     tiers: [[1, 2], [6, 8]] },
     { id: 'jours',    icon: 'trophee',  name: 'Fidèle',       stat: 'days',     text: 'Quêtes du jour finies : {n}',   tiers: [[3, 3], [14, 8]] },
@@ -204,6 +238,8 @@ const CONFIG = {
     { id: 'os',      name: 'Vieil os',  bones: 2, fur: '#D8C7A0', belly: '#FFF9E8', helmet: '#7A4A2E', brim: '#4F2E1D' },
     { id: 'obsi',    name: 'Obsidienne', bones: 4, fur: '#2B2836', belly: '#7A62C9', helmet: '#4FE0C0', brim: '#1F9C84' },
     { id: 'legende', name: 'Légende',   bones: 6, fur: '#F0AE1C', belly: '#FFF3C4', helmet: '#8B3FC7', brim: '#5C2489' },
+    // Introuvable en boutique : offerte au cœur de la Lune
+    { id: 'cosmo',   name: 'Cosmo', gift: true, fur: '#E9E6F2', belly: '#FF9A2E', helmet: '#FFFFFF', brim: '#4C8DF0' },
   ],
   // Méga pioches, en gemmes roses : w blocs de large, h de haut, tous frappés à pleine force. Bonus permanent.
   // fx : effets ajoutés à chaque coup, réglés juste en dessous.
