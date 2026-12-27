@@ -178,6 +178,24 @@ const CONFIG = {
       { id: 'voleur',   icon: 'voleur',   name: 'Au voleur !',      seconds: 15, c: '#4A3F6B', text: 'Touche-le {n} fois', taps: 5, hit: { blocks: 2, seconds: 2 }, gift: { blocks: 15, seconds: 15 }, gems: 1 },
     ],
   },
+  // Gardiens : un monstre dort dans la dalle à « at » mètres et bloque le passage. Le premier coup le réveille.
+  // hp : vie en blocs de roche de cette profondeur. weak : force d'un coup sur la cible. move : secondes entre deux places de la cible.
+  // shield [ouvert, fermé] : secondes sans puis avec carapace. fakes : fausses cibles. rocks : secondes entre deux projectiles, lancés sur la taupe.
+  // Chaque défaite retire « tired » de sa vie, jusqu'à « least ». gift : prime de victoire, comfort : au plus, en cas de défaite.
+  // gems et un œuf : à la première victoire seulement. Il revient après un rebirth, pour la prime.
+  guards: {
+    seconds: 30, intro: 1.3, weak: 3, warn: 1.1, stun: 1.2, tired: 0.1, least: 0.4, eggs: 1,
+    gift: { blocks: 80, seconds: 120 }, comfort: { blocks: 15, seconds: 15 },
+    list: [
+      { id: 'ver',        name: 'Ver glouton',         at: 50,  hp: 18, move: 3,   gems: 5,  c: '#B23A63', text: 'Vise la cible, elle bouge !' },
+      { id: 'crabe',      name: 'Crabe de granit',     at: 100, hp: 7, move: 2.6, gems: 10, c: '#4F5C85', shield: [5, 1.8], text: 'Frappe quand sa carapace s’ouvre' },
+      { id: 'yeti',       name: 'Yéti',                at: 150, hp: 5, move: 2.8, gems: 15, c: '#2A6A9E', rocks: 3.6, text: 'Esquive ses boules de neige' },
+      { id: 'salamandre', name: 'Salamandre de lave',  at: 200, hp: 6, move: 2.6, gems: 20, c: '#A8361F', rocks: 4, fakes: 1, text: 'Une seule cible est la vraie' },
+      { on: 'lune', id: 'poulpe', name: 'Poulpe lunaire', at: 50,  hp: 36, move: 2.6, gems: 20, c: '#6A3BA8', fakes: 2, text: 'Une seule cible est la vraie' },
+      { on: 'lune', id: 'oursin', name: 'Oursin de givre', at: 100, hp: 24, move: 2.6, gems: 30, c: '#1F6F94', shield: [5, 1.8], rocks: 4.2, text: 'Esquive, vise quand il s’ouvre' },
+      { on: 'lune', id: 'reine',  name: 'Reine alien',  at: 150, hp: 11, move: 2.3, gems: 40, c: '#2C6B2F', shield: [7, 1.5], rocks: 4, fakes: 1, text: 'Esquive et trouve la vraie cible' },
+    ],
+  },
   // Cadeaux de connexion : un par date, dans l'ordre, puis on recommence. Un jour manqué ne fait rien perdre.
   // from : blocs cassés avant de le proposer à un nouveau joueur.
   // money { blocks, seconds } : blocs de roche + secondes de revenu passif ; stock : pouvoirs offerts ; eggs : œufs de familier.
@@ -222,6 +240,7 @@ const CONFIG = {
     { id: 'jours',    icon: 'trophee',  name: 'Fidèle',       stat: 'days',     text: 'Quêtes du jour finies : {n}',   tiers: [[3, 3], [14, 8]] },
     { id: 'chaine',   icon: 'chaine',   name: 'Sans fausse note', stat: 'bestChain', text: 'Chaîne de {n} minerais',   tiers: [[6, 1], [12, 3], [25, 8]] },
     { id: 'musee',    icon: 'os',       name: 'Paléontologue', stat: 'skeletons', text: 'Squelettes complets : {n}', tiers: [[1, 5], [3, 10], [6, 25]] },
+    { id: 'gardiens', icon: 'gardien',  name: 'Chasseur de monstres', stat: 'guards', text: 'Gardiens différents vaincus : {n}', tiers: [[1, 3], [4, 10], [7, 25]] },
     { id: 'compagnons', icon: 'oeuf',   name: 'Bien entouré', stat: 'pets',     text: 'Familiers différents : {n}',    tiers: [[1, 3], [5, 8], [10, 20]] },
   ],
   // Rebirth : gemmes roses gagnées selon la profondeur, dépensées en bonus permanents.

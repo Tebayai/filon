@@ -16,7 +16,7 @@ const Core = (() => {
     stats: { dug: 0, ores: 0, chests: 0, specials: 0, caught: 0, gens: 0, days: 0, bestChain: 0, jumps: 0 }, feats: Object.fromEntries(C.feats.map(f => [f.id, 0])), quest: null, login: { day: '', n: 0 },
     blue: 0, own: { skins: { base: true }, picks: { base: true } }, wear: { skins: 'base', picks: 'base' },
     chain: 0, slip: 0, bones: Object.fromEntries(C.fossils.list.map(f => [f.id, Array(C.fossils.parts).fill(false)])), megas: {}, mega: null,
-    fam: { own: {}, on: {}, free: 0, dry: 0 }, ended: 0, world: C.worlds[0].id, parked: {}, // parked : partie en pause sur chaque autre monde, voir RUN
+    fam: { own: {}, on: {}, free: 0, dry: 0 }, ended: 0, guards: {}, fight: null, world: C.worlds[0].id, parked: {}, // parked : partie en pause sur chaque autre monde, voir RUN
     time: 0, lastSeen: Date.now(), sound: true, auto: true,
   });
 
@@ -117,6 +117,12 @@ const Core = (() => {
     return !!x && x.hp > 0 && (isEmpty(s, r - 1, c) || isEmpty(s, r + 1, c) || isEmpty(s, r, c - 1) || isEmpty(s, r, c + 1));
   };
 
+  // --- Gardiens : où ils dorment ---
+  // Le prochain gardien sous la taupe. Rien ne casse à sa ligne ni en dessous tant qu'il n'est pas vaincu.
+  const guard = s => C.guards.list.find(g => (g.on || C.worlds[0].id) === s.world && g.at > s.front + 1) || null;
+  const wall = s => { const g = guard(s); return g ? g.at - 1 : Infinity; };
+  const beaten = (s, id) => s.guards[id]?.won || 0;
+
   // --- Statistiques du joueur ---
   const gainPerk = s => (1 + perk(s, 'gains')) * (1 + petFx(s, 'gains'));
   const damageAt = (s, n) => (1 + n) * 2 ** Math.floor(n / 25) * (1 + perk(s, 'force')) * (1 + petFx(s, 'force'));
@@ -161,9 +167,9 @@ const Core = (() => {
   const heat = x => 1 + (C.heatMult - 1) * (x.h ?? C.heatSeconds) / C.heatSeconds;
   // share : part de vie retirée au minimum aux blocs, sauf aux dalles
   const blast = (s, r, c, down, dmg, ev, share = 0) => {
-    const level = high(s);
+    const level = high(s), end = Math.min(r + down, wall(s) - 1);
     ev.push({ type: share ? 'pop' : 'boom', r, c });
-    for (let y = Math.max(r - 1, level); y <= r + down; y++) for (let x = c - 1; x <= c + 1; x++) {
+    for (let y = Math.max(r - 1, level); y <= end; y++) for (let x = c - 1; x <= c + 1; x++) {
       const k = cell(s, y, x);
       if (!k || k.hp <= 0) continue;
       k.hp -= Math.max(damage(s) * dmg, isGate(y) ? 0 : maxHp(s, y, k.t) * share);
@@ -281,7 +287,7 @@ const Core = (() => {
     const m = byId(C.megas, s.mega);
     if (!m) return [[r, c]];
     const c0 = Math.max(0, Math.min(C.cols - m.w, c - Math.floor((m.w - 1) / 2)));
-    let h = 1; while (h < m.h && !isGate(r + h - 1)) h++;
+    let h = 1; while (h < m.h && !isGate(r + h - 1) && r + h !== wall(s)) h++;
     return Array.from({ length: m.w * h }, (_, i) => [r + Math.floor(i / m.w), c0 + i % m.w]);
   };
   const givePower = (s, ev) => {
@@ -292,6 +298,7 @@ const Core = (() => {
   const hit = (s, r, c, auto = false) => { // auto : coup du minage automatique, sans effet sur la chaîne
     const ev = [];
     if (!exposed(s, r, c)) return ev;
+    if (r === wall(s)) return hitGuard(s, c, auto);
     const isCrit = Math.random() < crit(s), d = damage(s) * (isCrit ? C.critMult : 1), fx = byId(C.megas, s.mega)?.fx || [];
     if (isCrit) s.crits++;
     const zone = area(s, r, c), others = zone.filter(([y, z]) => y !== r || z !== c), id = `${r},${c}`, leap = world(s).reach > 1 && !auto && overhead(s, r);
@@ -347,7 +354,7 @@ const Core = (() => {
   // Éclair : un minerai voisin de préférence, sinon une roche. Jamais plus bas que la ligne sous la taupe.
   const bolt = (s, r, c, ev) => {
     const near = [];
-    for (let y = Math.max(s.top, high(s)); y <= s.front + 1; y++) for (let z = 0; z < C.cols; z++) if ((y !== r || z !== c) && cell(s, y, z)?.hp > 0) near.push([y, z]);
+    for (let y = Math.max(s.top, high(s)); y <= Math.min(s.front + 1, wall(s) - 1); y++) for (let z = 0; z < C.cols; z++) if ((y !== r || z !== c) && cell(s, y, z)?.hp > 0) near.push([y, z]);
     const rich = near.filter(([y, z]) => cell(s, y, z).t !== 'roche'), list = rich.length ? rich : near;
     if (!list.length) return;
     const [y, z] = list[Math.floor(Math.random() * list.length)], x = cell(s, y, z);
@@ -381,7 +388,10 @@ const Core = (() => {
     s.cool[id] = p.cooldown;
     if (p.duration) s.active[id] = p.duration;
     if (id === 'dynamite') {
-      blast(s, at.r, at.c, 2, p.dmg, ev);
+      if (at.r >= wall(s) || s.fight) { // elle passe à travers la carapace
+        if (!s.fight) wake(s, ev);
+        ev.push({ type: 'boom', r: wall(s), c: at.c }); hurt(s, damage(s) * p.dmg, ev);
+      } else blast(s, at.r, at.c, 2, p.dmg, ev);
     }
     return ev;
   };
@@ -434,7 +444,7 @@ const Core = (() => {
       s.ev.wait += e.gap;
       for (let r = Math.max(s.top, high(s)); r <= s.front + 3; r++) for (let c = 0; c < C.cols; c++) {
         const x = cell(s, r, c);
-        if (x && x.hp > 0 && !isHeart(s, r)) { const m = maxHp(s, r, x.t); x.hp = Math.min(x.hp, Math.max(x.hp - m * e.share, m * e.floor)); }
+        if (x && x.hp > 0 && !isHeart(s, r) && r < wall(s)) { const m = maxHp(s, r, x.t); x.hp = Math.min(x.hp, Math.max(x.hp - m * e.share, m * e.floor)); }
       }
       ev.push({ type: 'quake' });
     }
@@ -452,6 +462,70 @@ const Core = (() => {
     const e = mineEvent('voleur'), last = ++s.ev.n >= s.ev.need, amount = earnEvent(s, giftOf(s, last ? e.gift : e.hit));
     if (last) s.gems += e.gems;
     return { amount, ev: last ? [{ ...endEvent(s, true), amount, gems: e.gems }] : [] };
+  };
+
+  // --- Combats contre les gardiens ---
+  // s.fight : { id, hp, max, intro, left, at, weak, fakes, move, shut, turn, rock, rockIn, stun }, jamais enregistré.
+  // at : colonne de la taupe ; weak et fakes : colonnes des cibles ; rock : { c, in } projectile annoncé ; s.guards[id] : { won, lost }.
+  const guardHp = (s, g) => rockHp(s, g.at - 1) * g.hp * Math.max(C.guards.least, 1 - C.guards.tired * (s.guards[g.id]?.lost || 0));
+  const moveTarget = (s, g) => {
+    const f = s.fight, free = [...Array(C.cols).keys()].filter(c => c !== f.weak), draw = () => free.splice(Math.floor(Math.random() * free.length), 1)[0];
+    f.weak = draw(); f.fakes = Array.from({ length: g.fakes || 0 }, draw); f.move = g.move;
+  };
+  const wake = (s, ev) => {
+    const g = guard(s), max = guardHp(s, g);
+    if (s.ev) { ev.push({ ...endEvent(s, true), cut: true }); s.eventIn = 10; }
+    // Le sol se vide d'un coup, pour laisser courir la taupe.
+    for (let c = 0; c < C.cols; c++) if (cell(s, s.front, c)?.hp > 0) breakCell(s, s.front, c, ev);
+    s.fight = { id: g.id, hp: max, max, intro: C.guards.intro, left: C.guards.seconds, at: 2, weak: -1, fakes: [], move: 0, shut: 0, turn: g.shield?.[0] || 0, rock: null, rockIn: g.rocks || 0, stun: 0 };
+    moveTarget(s, g);
+    ev.push({ type: 'guardWake', id: g.id });
+  };
+  const hurt = (s, d, ev) => { s.fight.hp -= d; if (s.fight.hp <= 0) winFight(s, ev); };
+  const hitGuard = (s, c, auto) => {
+    const ev = [], g = guard(s), f = s.fight;
+    if (!f) { if (!auto || beaten(s, g.id)) wake(s, ev); return ev; } // le minage auto ne réveille qu'un gardien déjà vaincu
+    if (f.intro > 0 || f.stun > 0) return ev;
+    f.at = c;
+    const r = g.at - 1;
+    if (f.shut > 0) return [{ type: 'clang', r, c }];
+    const good = area(s, r, c).some(([, z]) => z === f.weak), isCrit = Math.random() < crit(s), d = damage(s) * (isCrit ? C.critMult : 1) * (good ? C.guards.weak : 1);
+    if (isCrit) s.crits++;
+    ev.push({ type: 'guardHit', r, c: good ? f.weak : c, d, crit: isCrit, good });
+    hurt(s, d, ev);
+    return ev;
+  };
+  const winFight = (s, ev) => {
+    const g = guard(s), r = g.at - 1, first = !beaten(s, g.id), amount = earn(s, giftOf(s, C.guards.gift));
+    s.fight = null; s.guards[g.id] = { won: beaten(s, g.id) + 1, lost: 0 };
+    if (first) { s.gems += g.gems; s.fam.free += C.guards.eggs; }
+    ev.push({ type: 'guardWin', id: g.id, r, first, amount });
+    for (const p of C.powers) s.stock[p.id] = Math.min(9, s.stock[p.id] + 1);
+    for (let c = 0; c < C.cols; c++) breakCell(s, r, c, ev);
+  };
+  // Le temps du combat. Renvoie les événements, comme un coup de pioche. Ne pas appeler pendant une pause.
+  const stepFight = (s, dt) => {
+    const f = s.fight, ev = [], G = C.guards;
+    if (!f) return ev;
+    if (f.intro > 0) { f.intro -= dt; return ev; }
+    const g = guard(s);
+    f.left -= dt; f.stun = Math.max(0, f.stun - dt);
+    if (g.shield && (f.turn -= dt) <= 0) {
+      if (f.shut > 0) { f.shut = 0; f.turn = g.shield[0]; moveTarget(s, g); } else { f.shut = f.turn = g.shield[1]; ev.push({ type: 'guardShut' }); }
+    }
+    if (!f.shut && (f.move -= dt) <= 0) moveTarget(s, g);
+    if (f.rock && (f.rock.in -= dt) <= 0) {
+      const { c } = f.rock, got = c === f.at;
+      f.rock = null; if (got) f.stun = G.stun;
+      ev.push({ type: 'slam', r: g.at - 2, c, got });
+    }
+    if (g.rocks && (f.rockIn -= dt) <= 0) { f.rockIn = g.rocks; f.rock = { c: f.at, in: G.warn }; ev.push({ type: 'throw' }); }
+    if (f.left <= 0) {
+      const life = f.hp / f.max, had = s.guards[g.id] || { won: 0, lost: 0 };
+      s.guards[g.id] = { ...had, lost: had.lost + 1 }; s.fight = null;
+      ev.push({ type: 'guardLose', id: g.id, life, amount: earn(s, giftOf(s, G.comfort) * Math.max(.2, 1 - life)) });
+    }
+    return ev;
   };
 
   // --- Bonus attrapés à l'écran ---
@@ -528,7 +602,7 @@ const Core = (() => {
   };
   const look = s => ({ skin: byId(C.skins, s.wear.skins), pick: byId(C.picks, s.wear.picks) });
   // Ce qui survit à un rebirth
-  const KEEP = ['gems', 'perks', 'blue', 'bonusIn', 'eventIn', 'own', 'wear', 'megas', 'mega', 'bones', 'fam', 'ended', 'world', 'parked', 'runs', 'best', 'seen', 'stats', 'feats', 'quest', 'login', 'goal',
+  const KEEP = ['gems', 'perks', 'blue', 'bonusIn', 'eventIn', 'own', 'wear', 'megas', 'mega', 'bones', 'fam', 'ended', 'world', 'parked', 'runs', 'best', 'seen', 'stats', 'guards', 'feats', 'quest', 'login', 'goal',
     'sound', 'auto', 'time', 'blocks', 'crits', 'powersUsed', 'earned'];
   const rebirth = s => {
     const n = gemsFor(s);
@@ -557,7 +631,7 @@ const Core = (() => {
     if (id === s.world || !unlocked(s, id)) return null;
     const next = s.parked[id], here = s.world;
     s.parked[here] = { ...pick(s), lastSeen: now }; delete s.parked[id];
-    s.world = id; s.ev = null;
+    s.world = id; s.ev = null; s.fight = null;
     Object.assign(s, next || { ...pick(newState()), lastSeen: now });
     if (!next) s.up.pioche = perk(s, 'depart');
     ensureRows(s);
@@ -611,7 +685,7 @@ const Core = (() => {
     : id === 'powers' ? s.powersUsed
     : id === 'found' ? C.specials.filter(x => s.seen[x.id]).length
     : id === 'looks' ? ['skins', 'picks'].reduce((a, k) => a + C[k].filter(x => x.cost && s.own[k][x.id]).length, 0)
-    : id === 'skeletons' ? skeletons(s) : id === 'pets' ? Object.keys(s.fam.own).length : s.stats[id] ?? s[id];
+    : id === 'guards' ? C.guards.list.filter(g => beaten(s, g.id)).length : id === 'skeletons' ? skeletons(s) : id === 'pets' ? Object.keys(s.fam.own).length : s.stats[id] ?? s[id];
   const questInfo = s => {
     const q = byId(C.daily.list, s.quest.id), have = Math.max(0, Math.min(q.need, stat(s, q.id) - s.quest.base));
     return { ...q, have, done: have >= q.need, claimed: s.quest.claimed };
@@ -721,6 +795,7 @@ const Core = (() => {
     s.mega = s.megas[d.mega] ? d.mega : null;
     for (const p of C.perks) s.perks[p.id] = Math.floor(Math.min(num(d.perks?.[p.id], 0, 1e6), p.max));
     for (const x of C.specials) if (d.seen?.[x.id] === true) s.seen[x.id] = true;
+    for (const g of C.guards.list) { const x = d.guards?.[g.id], won = Math.floor(num(x?.won, 0, 1e6)), lost = Math.floor(num(x?.lost, 0, 1e6)); if (won || lost) s.guards[g.id] = { won, lost }; }
     if (byId(C.worlds, d.world)) s.world = d.world; // partie d'avant la Lune : on est sur Terre
     loadRun(s, d, !d.seen);
     for (const w of C.worlds) if (w.id !== s.world && d.parked?.[w.id] && typeof d.parked[w.id] === 'object') {
@@ -733,6 +808,6 @@ const Core = (() => {
   const create = () => { const s = newState(); ensureRows(s); return s; };
   return { C, byId, create, load, save, layer, layerIndex, isGate, rockValue, maxHp, cell, isEmpty, lost, overhead, exposed, damage, damageAt, hitRate, rateAt,
     crit, critAt, tradeAt, gain, mileMult, genRate, passive, basePassive, depth, upgradeQuote, genQuote, buyUpgrade, buyGen, genVisible, hit,
-    powerCost, canPower, usePower, catchEvent, mineEvent, startEvent, stepEvent, grabNugget, hitThief, tick, offline, gemsFor, autoShare, perkCost, buyPerk, nextGem, buyBlue, wear, wearMega, area, burn, chainMult, complete, skeletons, look, isHeart, slack, petValue, canEgg, openEgg, wearPet, rebirth, world, visit, unlocked, travel, goal, checkGoal, daily, questInfo, claimQuest, loginReady, loginDays, claimLogin, feat, claimFeat, rewards, heat, unseen, discover, rnd };
+    powerCost, canPower, usePower, catchEvent, mineEvent, startEvent, stepEvent, grabNugget, hitThief, guard, beaten, stepFight, tick, offline, gemsFor, autoShare, perkCost, buyPerk, nextGem, buyBlue, wear, wearMega, area, burn, chainMult, complete, skeletons, look, isHeart, slack, petValue, canEgg, openEgg, wearPet, rebirth, world, visit, unlocked, travel, goal, checkGoal, daily, questInfo, claimQuest, loginReady, loginDays, claimLogin, feat, claimFeat, rewards, heat, unseen, discover, rnd };
 })();
 if (typeof module !== 'undefined') module.exports = Core;
