@@ -28,8 +28,11 @@ const View = (() => {
 
   // Position : la dernière ligne creusée reste un peu au-dessus du milieu.
   // Plus bas sur téléphone, sous l'objectif, et sur la Lune, où il faut voir tous les blocs à portée de saut.
+  // Pendant un combat, elle descend assez pour montrer tout le gardien au-dessus des boutons.
   const camGoal = s => {
-    const phone = innerWidth <= 640, reach = Core.world(s).reach, low = H * (phone ? .58 : .5);
+    const phone = innerWidth <= 640, g = Core.guard(s);
+    if (g && s.front === g.at - 2) return (g.at - 1) * S - Math.min(H * .62, Math.max(H - S * 2.2 - (phone ? 72 : 100), S * 1.3 + (phone ? 112 : 125)));
+    const reach = Core.world(s).reach, low = H * (phone ? .58 : .5);
     return (s.front + 1) * S - (reach > 1 ? Math.max(low, Math.min(H - S * 1.6, (reach + 1) * S + (phone ? 112 : 118))) : low);
   };
   const cellAt = (px, py) => ({ c: Math.floor((px - ox) / S), r: Math.floor((py + camY) / S) });
@@ -360,6 +363,111 @@ const View = (() => {
     g.stroke();
   };
 
+  // --- Gardiens ---
+  // Dessinés sur 600 x 215, une colonne tous les 100. La cible se pose sur le dos, vers y = 50, et le visage est dessous.
+  // m : { sleep, k : respiration de -1 à 1, look : regard de -1 à 1 }
+  const INK = '#2E2240';
+  const line = (pts, w, f) => { g.strokeStyle = f; g.lineWidth = w; g.lineCap = g.lineJoin = 'round'; g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.stroke(); };
+  const rim = (x, y, w, h, r, f, e = 7) => { box(x - e, y - e, w + e * 2, h + e * 2, r + e, INK); box(x, y, w, h, r, f); };
+  const blob = (x, y, a, b, f, e = 7) => { oval(x, y, a + e, b + e, INK); oval(x, y, a, b, f); };
+  const gaze = (x, y, z, m, brow = 1, side = 1) => { // un œil ; brow : sourcil fâché
+    if (m.sleep) { g.strokeStyle = INK; g.lineWidth = z * .28; g.lineCap = 'round'; g.beginPath(); g.arc(x, y - z * .2, z * .75, .35, 2.8); g.stroke(); return; }
+    blob(x, y, z, z * 1.1, '#fff', z * .2); oval(x + m.look * z * .4, y + z * .1, z * .45, z * .6, INK); oval(x + m.look * z * .4 + z * .15, y - z * .15, z * .15, z * .18, '#fff');
+    if (brow) line([[x - side * z * 1.1, y - z * 1.45], [x + side * z * 1.05, y - z * .75]], z * .42, INK);
+  };
+  const jaw = (x, y, w, h, m, f = '#7A1F3A', teeth = 4) => {
+    if (m.sleep) { g.strokeStyle = INK; g.lineWidth = 7; g.lineCap = 'round'; g.beginPath(); g.arc(x, y - 4, w * .3, .5, 2.6); g.stroke(); return; }
+    const o = h * (1 + m.k * .12); box(x - w / 2 - 6, y - 6, w + 12, o + 12, 18, INK); box(x - w / 2, y, w, o, 13, f);
+    for (let i = 0; i < teeth; i++) { const a = x - w / 2 + (i + .5) * w / teeth, z = w / teeth * .34; poly([[a - z, y], [a + z, y], [a, y + o * .5]], '#fff'); }
+  };
+  const GUARDS = {
+    ver: m => {
+      for (const i of [0, 5, 1, 4, 2, 3]) { const x = 50 + i * 100, y = 62 + Math.sin(clock * (m.sleep ? 1 : 4) + i) * (calm.matches ? 0 : 5); blob(x, y, 66, 58, i % 2 ? '#F0A1B4' : '#E88AA2'); oval(x - 14, y - 38, 24, 7, '#FFD3DE'); }
+      blob(300, 142, 118, 66, '#F0A1B4'); oval(300, 185, 74, 17, '#E88AA2'); oval(214, 158, 17, 11, '#E8708F'); oval(386, 158, 17, 11, '#E8708F');
+      gaze(255, 122, 23, m, 1, 1); gaze(345, 122, 23, m, 1, -1); jaw(300, 156, 92, 32, m);
+    },
+    crabe: m => {
+      for (const d of [-1, 1]) for (let i = 0; i < 3; i++) line([[300 + d * (120 + i * 45), 125], [300 + d * (165 + i * 48), 165], [300 + d * (160 + i * 52), 204]], 20, INK);
+      for (const d of [-1, 1]) for (let i = 0; i < 3; i++) line([[300 + d * (120 + i * 45), 125], [300 + d * (165 + i * 48), 165], [300 + d * (160 + i * 52), 202]], 9, '#8E8AA6');
+      blob(300, 140, 160, 58, '#C9A08A');
+      rim(8, 8, 584, 108, 52, '#A3A0B4'); box(26, 16, 548, 16, 8, '#C9C6DA'); for (const [x, y, r] of [[30, 82, 9], [98, 96, 11], [205, 90, 8], [300, 98, 12], [402, 92, 9], [498, 98, 11], [566, 80, 9]]) oval(x, y, r, r * .7, '#7C7992');
+      for (const d of [-1, 1]) { const x = 300 + d * 225, y = 158 + m.k * 7 * d; blob(x, y, 52, 40, '#E2683C'); poly([[x - d * 6, y - 6], [x - d * 64, y - 34], [x - d * 64, y + 26]], INK); oval(x + d * 14, y - 18, 18, 8, '#F59A6E'); }
+      gaze(258, 146, 21, m, 1, 1); gaze(342, 146, 21, m, 1, -1); jaw(300, 172, 56, 18, m, '#7A1F3A', 3);
+    },
+    yeti: m => {
+      const fur = (e, f) => poly([[4 - e, 30 - e], [40, 4 - e], [560, 4 - e], [596 + e, 30 - e], [598 + e, 180 + e], ...Array.from({ length: 13 }, (_, i) => [575 - i * 46, (i % 2 ? 178 : 208) + e]), [2 - e, 180 + e]], f);
+      for (const d of [-1, 1]) { const x = 300 + d * 165; poly([[x - 24, 120], [x + 24, 120], [x + d * 40, 52]], INK); }
+      fur(8, INK); fur(0, '#E4F2FF'); for (const [x, y] of [[40, 110], [120, 130], [480, 130], [555, 110], [70, 160], [530, 160]]) line([[x - 14, y], [x, y + 13], [x + 14, y]], 6, '#A9CDEB');
+      blob(300, 148, 116, 54, '#5E9FD6'); oval(300, 118, 66, 9, '#8DC1EC'); for (const d of [-1, 1]) { poly([[300 + d * 84, 116], [300 + d * 172, 74], [300 + d * 118, 146]], INK); poly([[300 + d * 96, 118], [300 + d * 156, 86], [300 + d * 116, 134]], '#E0B070'); }
+      gaze(258, 134, 21, m, 1, 1); gaze(342, 134, 21, m, 1, -1); jaw(300, 162, 100, 26, m, '#1F3F66', 5);
+    },
+    salamandre: m => {
+      for (let i = 0; i < 6; i++) { const x = 100 + i * 80; poly([[x - 26, 14], [x + 26, 14], [x, -28 - m.k * 3]], INK); poly([[x - 14, 12], [x + 14, 12], [x, -14 - m.k * 3]], '#FF9A2E'); }
+      rim(8, 6, 584, 122, 46, '#5A4358'); box(30, 14, 540, 14, 7, '#7C5F78');
+      const glow = m.sleep ? '#B4522F' : '#FF9A2E'; for (const p of [[[20, 92], [60, 108], [92, 96], [130, 114]], [[205, 108], [240, 96]], [[360, 96], [398, 110]], [[470, 114], [508, 96], [540, 108], [580, 92]]]) line(p, 7, glow);
+      for (const d of [-1, 1]) { const x = 300 + d * 222; blob(x, 172, 46, 30, '#5A4358'); for (let i = -1; i < 2; i++) blob(x + i * 27, 196, 9, 9, '#FFC531', 5); }
+      rim(168, 92, 264, 108, 50, '#73566E'); box(190, 100, 220, 12, 6, '#94728E'); oval(282, 148, 6, 5, INK); oval(318, 148, 6, 5, INK);
+      gaze(228, 128, 23, m, 1, 1); gaze(372, 128, 23, m, 1, -1); jaw(300, 162, 200, 26, m, '#FF7A2E', 8);
+    },
+    poulpe: m => {
+      for (let i = 0; i < 8; i++) { const x = 45 + i * 73, w = m.k * 8 * (i % 2 ? 1 : -1), pts = [[x, 100], [x + w, 150], [x + (i < 4 ? -16 : 16) + w * 1.6, 198]]; line(pts, 44, INK); line(pts, 30, i % 2 ? '#8E5FD0' : '#A97BE6'); oval(pts[2][0], 196, 7, 6, '#E4CFFF'); }
+      rim(10, 8, 580, 122, 58, '#A97BE6'); box(40, 16, 520, 15, 8, '#CBA8F7'); for (const [x, y, r] of [[36, 90, 9], [102, 106, 12], [500, 106, 12], [566, 88, 9]]) oval(x, y, r, r * .8, '#8E5FD0');
+      blob(300, 142, 122, 56, '#A97BE6'); oval(300, 108, 80, 8, '#CBA8F7'); oval(212, 160, 16, 10, '#F27DB2'); oval(388, 160, 16, 10, '#F27DB2');
+      gaze(250, 134, 27, m, 1, 1); gaze(350, 134, 27, m, 1, -1); jaw(300, 168, 46, 18, m, '#3D1C66', 2);
+    },
+    oursin: m => {
+      for (let i = 0; i < 9; i++) { const x = 60 + i * 60, h = -30 - (i % 2) * 8 - m.k * 3; poly([[x - 24, 16], [x + 24, 16], [x, h]], INK); poly([[x - 13, 14], [x + 13, 14], [x, h + 15]], '#5CB7DE'); }
+      for (const d of [-1, 1]) for (let i = 0; i < 3; i++) { const x = 300 + d * (150 + i * 58); poly([[x - 21, 146], [x + 21, 146], [x + d * 12, 212]], INK); poly([[x - 11, 144], [x + 11, 144], [x + d * 10, 194]], '#5CB7DE'); }
+      rim(10, 12, 580, 144, 66, '#9ADBEF'); box(44, 20, 512, 15, 8, '#E4F8FF'); for (const [x, y] of [[46, 112], [118, 128], [482, 128], [554, 112]]) star(x, y, 13, '#fff');
+      blob(300, 146, 124, 56, '#C6ECF8'); oval(218, 164, 15, 9, '#F9A8CC'); oval(382, 164, 15, 9, '#F9A8CC');
+      gaze(254, 136, 24, m, 1, 1); gaze(346, 136, 24, m, 1, -1); jaw(300, 170, 60, 18, m, '#1F4F7A', 3);
+    },
+    reine: m => {
+      for (const d of [-1, 1]) { line([[300 + d * 200, 120], [300 + d * 262, 158], [300 + d * 236, 196]], 36, INK); line([[300 + d * 200, 120], [300 + d * 262, 158], [300 + d * 236, 194]], 22, '#6FC044'); for (let i = -1; i < 2; i++) blob(300 + d * 236 + i * 17, 199, 7, 8, '#8BE05A', 5); }
+      rim(8, 8, 584, 112, 54, '#8BE05A'); box(40, 16, 520, 15, 8, '#D6FFB0'); for (const [x, y, r] of [[34, 90, 9], [96, 102, 12], [504, 102, 12], [568, 88, 9]]) oval(x, y, r, r * .8, '#5DA83A');
+      blob(300, 148, 140, 58, '#8BE05A');
+      const crown = (e, f) => poly([[222 - e, 116 + e], [210 - e, 74 - e], [250, 94 - e], [300, 62 - e * 1.6], [350, 94 - e], [390 + e, 74 - e], [378 + e, 116 + e]], f); crown(7, INK); crown(0, '#FFC531'); for (const x of [250, 300, 350]) oval(x, 104, 6, 6, '#F2545B');
+      gaze(226, 146, 21, m, 1, 1); gaze(300, 140, 25, m, 0); gaze(374, 146, 21, m, 1, -1); jaw(300, 174, 84, 20, m, '#1F4A2A', 4);
+    },
+  };
+  const bullseye = (x, y, z, real) => {
+    const k = real && !calm.matches ? 1 + Math.sin(clock * 9) * .09 : 1;
+    if (real) oval(x, y, z * 1.32 * k, z * 1.32 * k, 'rgba(255,226,122,.55)');
+    for (const [q, f] of real ? [[1.12, INK], [1, '#fff'], [.76, '#F2545B'], [.48, '#fff'], [.27, '#F2545B']] : [[1.12, INK], [1, '#B8B3C9'], [.76, '#6F6C85'], [.48, '#B8B3C9'], [.27, '#6F6C85']]) oval(x, y, z * q * k, z * q * k, f);
+  };
+  let ouch = 0; // éclat blanc quand la cible est touchée
+  const guardian = (s, def, dt) => {
+    const f = s.fight, y0 = (def.at - 1) * S - camY, near = s.front === def.at - 2; if (y0 > H + S) return;
+    ouch = Math.max(0, ouch - dt * 6);
+    box(ox, y0, S * C.cols, S * 2.25, S * .16, mix(Core.layer(s, def.at - 1).bg, '#1B1636', .55)); // sa tanière
+    const jolt = f?.intro > 0 && !calm.matches ? (Math.random() - .5) * S * .1 : 0, u = S / 100;
+    g.save(); g.translate(ox + jolt, y0 + ouch * S * .05); g.scale(u, u);
+    const m = { sleep: !f, k: calm.matches ? 0 : Math.sin(clock * (f ? 5 : 1.6)), look: Math.max(-1, Math.min(1, (mole.x - 3) / 2.5)) };
+    g.save(); g.translate(300, 215); g.scale(.985 + m.k * .004, .97 + m.k * .02); g.translate(-300, -215); GUARDS[def.id](m); g.restore();
+    if (f && !(f.intro > 0)) {
+      if (f.shut > 0) for (let c = 0; c < C.cols; c++) { rim(c * 100 + 8, 8, 84, 92, 14, '#8E8AA6', 6); box(c * 100 + 14, 13, 72, 16, 7, '#C9C6DA'); for (const [a, b] of [[24, 42], [76, 42], [24, 84], [76, 84]]) oval(c * 100 + a, b, 6, 6, INK); }
+      else { for (const c of f.fakes) bullseye(c * 100 + 50, 52, 33, false); bullseye(f.weak * 100 + 50, 52, 33 + ouch * 6, true); }
+    }
+    if (!f && near) {
+      for (let i = 0; i < 3; i++) { const k = calm.matches ? i / 3 : (clock * .5 + i / 3) % 1; g.globalAlpha = 1 - k; g.font = `900 ${26 + k * 26}px Rubik, sans-serif`; g.textAlign = 'center'; g.strokeStyle = INK; g.lineWidth = 9; g.lineJoin = 'round'; const x = 440 + k * 60, y = 100 - k * 95; g.strokeText('Z', x, y); g.fillStyle = '#fff'; g.fillText('Z', x, y); }
+      g.globalAlpha = 1;
+    }
+    g.restore();
+    if (!f && near) {
+      const t = 'Tape pour le réveiller', z = Math.max(14, S * .2); g.font = `900 ${z}px Rubik, sans-serif`; g.textAlign = 'center'; const w = g.measureText(t).width + 24;
+      box(ox + S * 3 - w / 2, y0 + S * .3, w, z * 1.8, z * .6, '#fff'); g.fillStyle = INK; g.fillText(t, ox + S * 3, y0 + S * .3 + z * 1.24);
+    }
+    if (f?.rock) { // projectile annoncé sur une colonne
+      const { c } = f.rock, k = 1 - f.rock.in / C.guards.warn, x = ox + (c + .5) * S, on = calm.matches || Math.sin(clock * 22) > -.3;
+      box(ox + c * S + 3, y0 - S * 1.6, S - 6, S * 1.6, S * .1, `rgba(242,84,91,${on ? .5 : .25})`);
+      g.font = `900 ${S * .55}px Rubik, sans-serif`; g.textAlign = 'center'; g.lineJoin = 'round'; g.strokeStyle = INK; g.lineWidth = S * .1; g.strokeText('!', x, y0 - S * 1.05); g.fillStyle = '#fff'; g.fillText('!', x, y0 - S * 1.05);
+      const [a, b] = { yeti: ['#fff', '#C6E4F7'], salamandre: ['#FFC531', '#F2545B'], oursin: ['#E4F8FF', '#5CB7DE'] }[def.id] || ['#D6FFB0', '#8BE05A'];
+      const far = 1 - k * k, y = y0 - S * .4 - far * S * 4; oval(x, y, S * .32, S * .32, INK); oval(x, y, S * .27, S * .27, b); oval(x - S * .06, y - S * .07, S * .14, S * .13, a);
+    }
+  };
+  const dizzy = () => { for (let i = 0; i < 3; i++) { const a = clock * 6 + i * 2.1; star(ox + mole.x * S + Math.cos(a) * S * .36, mole.y * S - camY + S * .08 + Math.sin(a) * S * .1, S * .12, '#FFC531'); } };
+  const guardArt = (el, id, sleep) => { el.width = 320; el.height = 160; g = el.getContext('2d'); g.translate(10, 32); g.scale(.5, .5); GUARDS[id]({ sleep: !!sleep, k: 0, look: 0 }); g = main; };
+
   const surface = s => { // ciel, collines et cabane au-dessus de la ligne 0
     const y0 = -camY; if (y0 < 0) return;
     if (s.world === 'lune') return moonscape(y0);
@@ -504,9 +612,11 @@ const View = (() => {
       }
     }
     surface(s);
-    for (let r = Math.max(s.top, r0); r <= r1; r++) for (let c = 0; c < C.cols; c++) {
+    const boss = Core.guard(s), den = boss ? boss.at - 1 : Infinity;
+    for (let r = Math.max(s.top, r0); r <= r1; r++) for (let c = 0; c < C.cols && r !== den && r !== den + 1; c++) {
       const x = Core.cell(s, r, c); if (x && x.hp > 0) block(s, r, c, x);
     }
+    if (boss) guardian(s, boss, dt);
     if ((r0 + 1) * S > 0) { // repères de profondeur
       g.fillStyle = '#fff'; g.font = `700 13px Rubik, sans-serif`; g.textAlign = 'left';
       for (let r = Math.max(4, r0); r <= r1; r++) if ((r + 1) % 5 === 0 && ox > 50) g.fillText(`${r + 1} m`, ox - 48, (r + 1) * S - camY - 6);
@@ -516,7 +626,8 @@ const View = (() => {
       g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.roundRect(ox + c * S + 2, r * S - camY + 2, (c2 - c + 1) * S - 4, (r2 - r + 1) * S - 4, S * .1); g.stroke();
     }
     drawBuddy(s, dt);
-    drawMole(s, busy, !!target && Core.overhead(s, target.r));
+    drawMole(s, busy && !(s.fight?.stun > 0), !!target && Core.overhead(s, target.r));
+    if (s.fight?.stun > 0) dizzy();
     bolts = bolts.filter(b => (b.t -= dt) > 0);
     for (const b of bolts) zigzag(ox + mole.x * S, (mole.y + .3) * S - camY, ox + (b.c + .5) * S, (b.r + .5) * S - camY, S * .5, S * .08, Math.floor(b.t * 20));
     drawChain(s);
@@ -549,5 +660,5 @@ const View = (() => {
     for (let i = 0; i < n && bits.length < 240; i++) bits.push({ x: c + .2 + Math.random() * .6, y: r + .2 + Math.random() * .6, vx: (Math.random() - .5) * 7 * p, vy: -Math.random() * (drift < 20 ? 4 : 7) * p, z: .06 + Math.random() * .1, t: (drift < 20 ? .7 : .35) + Math.random() * .35, f });
   };
   const text = (r, c, s, f = '#fff', z = 17, t = .7) => { if (texts.length > 40) texts.shift(); texts.push({ x: c + .5, y: r + .4, s, f, z, t, max: t }); };
-  return { draw, petArt, eggArt, wheel, planet, moon, ending, launch, skeleton, fossilIcon, portrait, preview, flash: () => { flash = 1; }, cellAt, burst, text, shake: v => { shake = Math.max(shake, v); }, reset: () => { camY = null; mole.x = 2.5; mole.y = -1; mole.col = 2; bits = []; texts = []; bolts = []; }, bolt: (r, c) => { bolts.push({ r, c, t: .22 }); }, col: () => mole.col, mole: () => ({ ...mole }), home: s => { const f = footing(s, null); mole.col = f.c; mole.x = f.c + .5; mole.y = f.r; mole.vy = 0; }, point: (r, c) => ({ x: ox + (c + .5) * S, y: (r + .5) * S - camY }) };
+  return { draw, guardArt, ouch: () => { ouch = 1; }, petArt, eggArt, wheel, planet, moon, ending, launch, skeleton, fossilIcon, portrait, preview, flash: () => { flash = 1; }, cellAt, burst, text, shake: v => { shake = Math.max(shake, v); }, reset: () => { camY = null; mole.x = 2.5; mole.y = -1; mole.col = 2; bits = []; texts = []; bolts = []; }, bolt: (r, c) => { bolts.push({ r, c, t: .22 }); }, col: () => mole.col, mole: () => ({ ...mole }), home: s => { const f = footing(s, null); mole.col = f.c; mole.x = f.c + .5; mole.y = f.r; mole.vy = 0; }, point: (r, c) => ({ x: ox + (c + .5) * S, y: (r + .5) * S - camY }) };
 })();

@@ -51,9 +51,20 @@
     o.em.style.transform = `scaleX(${q.n ? Math.min(1, S.money / q.cost) : 0})`;
     return ok;
   };
+  // Pendant un combat, le même bandeau montre la vie du gardien et le chrono
+  const refreshFight = (el, f) => {
+    const g = Core.guard(S), life = Math.max(0, f.hp / f.max);
+    if (el.dataset.id !== g.id) { el.dataset.id = g.id; el.style.setProperty('--c', g.c); $('eventIcon').innerHTML = icon('gardien'); }
+    set($('eventName'), `${g.name} : ${Math.ceil(life * 100)} %`);
+    set($('eventText'), f.stun > 0 ? 'Assommée ! Une seconde…' : f.shut > 0 ? 'Il se protège, attends…' : f.rock ? 'Attention, change de place !' : g.text);
+    set($('eventNum'), `${Math.ceil(f.left)} s`);
+    el.querySelector('.fill').style.transform = `scaleX(${life})`; el.classList.toggle('late', f.left < 6);
+  };
   // Bandeau de l'événement en cours, à la place de l'objectif
   const refreshEvent = () => {
-    const el = $('event'), v = S.ev; hide($('goal'), !!v); hide(el, !v); if (!v) return;
+    const el = $('event'), v = S.ev, f = S.fight; hide($('goal'), !!(v || f)); hide(el, !(v || f));
+    if (f) return refreshFight(el, f);
+    if (!v) return;
     const e = Core.mineEvent(v.id);
     if (el.dataset.id !== v.id) { el.dataset.id = v.id; el.style.setProperty('--c', e.c); $('eventIcon').innerHTML = icon(e.icon); set($('eventName'), e.name); }
     set($('eventText'), e.text.replace('{n}', v.need));
@@ -142,6 +153,7 @@
   const GLOW = { feu: '#FF9A2E', glace: '#E4F8FF', foudre: '#FFE27A' };
   const show = ev => {
     const glow = (Core.byId(C.megas, S.mega)?.fx || []).map(f => GLOW[f]);
+    const won = ev.find(e => e.type === 'guardWin')?.r; // la prime du gardien remplace le gain de chaque bloc
     const heard = new Set(), play = (n, arg) => { if (!heard.has(n)) { heard.add(n); Sound.play(n, arg); } }; // une méga pioche casse plusieurs blocs : un seul son de chaque
     for (const e of ev) {
       if (e.type === 'hit') {
@@ -151,7 +163,7 @@
       } else if (e.type === 'break') {
         const o = Core.byId(C.ores, e.t), sp = Core.byId(C.specials, e.t), rich = o || sp || e.t === 'coffre';
         View.burst(e.r, e.c, Core.layer(S, e.r).c, 9); if (rich) View.burst(e.r, e.c, o ? o.c : '#FFC531', 12, 1.3);
-        View.text(e.r, e.c, `+${fmt(e.amount)}`, rich ? '#FFC531' : '#fff', rich ? 23 : 17, rich ? 1 : .7);
+        if (e.r !== won) View.text(e.r, e.c, `+${fmt(e.amount)}`, rich ? '#FFC531' : '#fff', rich ? 23 : 17, rich ? 1 : .7);
         if (e.t === 'coffre') { toast('Coffre trouvé', `+${fmt(e.amount)}`); play('win'); } else play(e.t === 'givre' ? 'ice' : o ? 'ore' : 'rock', S.chain);
       } else if (e.type === 'chain') {
         if (e.up) { View.text(e.r - 1.1, e.c, `Chaîne ${times(e.mult)} !`, '#FFC531', 28, 1.3); View.shake(6); play('turbo'); }
@@ -182,12 +194,30 @@
       else if (e.type === 'eventStart') {
         const x = Core.mineEvent(e.id);
         toast(`${x.name}${/!$/.test(x.name) ? '' : ' !'}`, x.text.replace('{n}', e.need), true); View.shake(8); play('event'); Drops.start(e.id);
-      } else if (e.type === 'eventEnd') {
+      } else if (e.type === 'eventEnd' && e.cut) Drops.clear(); // interrompu par un gardien
+      else if (e.type === 'eventEnd') {
         const x = Core.mineEvent(e.id), won = e.won >= 1 ? `+${fmt(e.won)}` : ''; Drops.clear();
         if (e.id === 'defi') toast(e.ok ? 'Défi réussi !' : 'Défi raté', e.ok ? `+${fmt(e.amount)}` : 'Tu feras mieux au prochain', e.ok);
         else if (e.id === 'voleur') toast(e.ok ? 'Voleur attrapé !' : 'Le voleur s’est enfui', e.ok ? `+${fmt(e.won)} et ${e.gems} gemme rose` : won, e.ok);
         else toast(`${x.name} : terminé`, won);
         if (e.ok && x.gift && e.id !== 'pluie') { View.flash(); play('win'); persist(); }
+      } else if (e.type === 'guardWake') { View.shake(22); View.flash(); play('roar'); $('disc')?.remove(); }
+      else if (e.type === 'guardHit') {
+        View.burst(e.r, e.c, e.good ? '#FFC531' : Core.guard(S)?.c || '#fff', e.good ? 6 : 2, 1.3); if (e.good) View.ouch();
+        if (e.good || e.crit) View.text(e.r - .3, e.c, fmt(e.d), e.crit ? '#FF7A80' : '#FFC531', e.crit ? 25 : 19, .6);
+        if (e.crit) View.shake(5); play(e.crit ? 'crit' : e.good ? 'ore' : 'hit');
+      } else if (e.type === 'clang') { View.burst(e.r, e.c, '#C9C6DA', 2, 1.2); play('clang'); }
+      else if (e.type === 'guardShut') play('drop');
+      else if (e.type === 'throw') play('power');
+      else if (e.type === 'slam') { View.shake(e.got ? 16 : 7); View.burst(e.r, e.c, '#fff', 14, 1.4); View.text(e.r - .8, e.c, e.got ? 'Aïe !' : 'Esquivé !', e.got ? '#FF7A80' : '#fff', 22, .9); play('pop'); }
+      else if (e.type === 'guardWin') {
+        const x = Core.byId(C.guards.list, e.id); View.flash(); View.shake(26); play('boom'); play('win');
+        for (let y = 0; y < 2; y++) for (let c = 0; c < C.cols; c++) View.burst(e.r + y, c, c % 2 ? x.c : '#FFC531', 12, 2.2);
+        release(); persist();
+        if (e.first) setTimeout(openWin, 1100, x, e.amount); else toast(`${x.name} vaincu !`, `+${fmt(e.amount)}`, true);
+      } else if (e.type === 'guardLose') {
+        const x = Core.byId(C.guards.list, e.id); release(); idle = -3; persist(); play('drop');
+        toast('Temps écoulé !', `Il lui restait ${Math.ceil(e.life * 100)} % de vie. Il se rendort, plus fatigué. +${fmt(e.amount)}`, true);
       } else if (e.type === 'power') toast(`${Core.byId(C.powers, e.id).name} offerte`);
     }
   };
@@ -209,6 +239,7 @@
   // --- Viser et creuser ---
   const solidUnder = ({ r, c }) => { // doigt au-dessus du vide : on vise le bloc atteignable juste dessous
     if (c < 0 || c >= C.cols) return null;
+    const g = Core.guard(S); if (g && S.front === g.at - 2 && r >= g.at - 1) r = g.at - 1; // toucher le corps du gardien suffit
     for (let y = r; y <= r + 8; y++) { if (Core.exposed(S, y, c)) return { r: y, c }; if (!Core.isEmpty(S, y, c)) return null; }
     return null;
   };
@@ -231,10 +262,13 @@
   const release = () => { pointer = null; keyDig = false; };
   addEventListener('blur', release);
 
+  // Le minage auto laisse au joueur le premier combat contre chaque gardien.
   const defaultAim = () => {
+    if (S.fight) return { r: Core.guard(S).at - 1, c: S.fight.weak };
+    const g = Core.guard(S), skip = robot && g && !Core.beaten(S, g.id) ? g.at - 1 : -1;
     let best = null;
     const near = [0, 1, 2, 3, 4, 5].sort((a, b) => Math.abs(a - View.col()) - Math.abs(b - View.col())); // au plus près de la taupe
-    for (let r = S.front + 1; r >= S.top && !best; r--) for (const c of near) if (Core.exposed(S, r, c)) { best = { r, c }; break; }
+    for (let r = S.front + 1; r >= S.top && !best; r--) for (const c of near) if (r !== skip && Core.exposed(S, r, c)) { best = { r, c }; break; }
     return best;
   };
   const ARROWS = { ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0] };
@@ -258,7 +292,7 @@
     const was = robot && target;
     idle = pointer || keyDig ? 0 : idle + dt;
     robot = S.auto && S.perks.auto > 0 && idle > C.auto.idle;
-    if (robot) { keyAim = null; target = was && Core.exposed(S, was.r, was.c) ? was : defaultAim(); }
+    if (robot) { keyAim = null; target = was && !S.fight && Core.exposed(S, was.r, was.c) ? was : defaultAim(); }
     else target = pointer ? (pointer.stay ? null : solidUnder(over)) : keyDig && keyAim ? solidUnder(keyAim) : null;
     const rate = Core.hitRate(S) * (robot ? Core.autoShare(S) : 1);
     if (!target) { acc = Math.min(1, acc + dt * rate); return; }
@@ -329,8 +363,9 @@
     <div class="row"><button class="btn main" data-a="close">Continuer</button><button class="btn" data-a="book">Carnet de découvertes : ${C.specials.filter(x => S.seen[x.id]).length} / ${C.specials.length}</button><button class="btn" data-a="snd">Son : ${S.sound ? 'activé' : 'coupé'}</button><button class="btn" data-a="code">Copier ou charger une partie</button><button class="btn bad" data-a="wipe">Tout effacer</button></div>`,
     { snd: () => { S.sound = !S.sound; Sound.set(S.sound); persist(); menu(); }, code: codes, wipe, book });
   const book = () => {
-    open(`<h2>Carnet de découvertes</h2><ul id="book">${C.specials.map(x => S.seen[x.id] ? `<li><canvas data-id="${x.id}"></canvas><span><b>${x.name}</b>${about(x)}</span></li>` : `<li class="no"><canvas data-id="${x.id}"></canvas><span><b>???</b>À découvrir à ${x.at} m${x.on ? ' sur la Lune' : ''}</span></li>`).join('')}</ul><button class="btn main" data-a="back">Retour</button>`, { back: menu });
-    dlg.querySelectorAll('canvas').forEach(el => View.portrait(el, el.dataset.id));
+    open(`<h2>Carnet de découvertes</h2><ul class="book">${C.specials.map(x => S.seen[x.id] ? `<li><canvas data-id="${x.id}"></canvas><span><b>${x.name}</b>${about(x)}</span></li>` : `<li class="no"><canvas data-id="${x.id}"></canvas><span><b>???</b>À découvrir à ${x.at} m${x.on ? ' sur la Lune' : ''}</span></li>`).join('')}</ul><h3>Gardiens</h3><ul class="book beasts">${C.guards.list.map(x => { const n = Core.beaten(S, x.id), where = `${x.at} m${x.on ? ' sur la Lune' : ''}`; return `<li class="${n ? '' : 'no'}"><canvas data-guard="${x.id}"></canvas><span><b>${n ? x.name : '???'}</b>${n ? `Vaincu ${n} fois, à ${where}` : `Il dort à ${where}`}</span></li>`; }).join('')}</ul><button class="btn main" data-a="back">Retour</button>`, { back: menu });
+    dlg.querySelectorAll('canvas[data-id]').forEach(el => View.portrait(el, el.dataset.id));
+    dlg.querySelectorAll('canvas[data-guard]').forEach(el => View.guardArt(el, el.dataset.guard));
   };
   const codes = () => {
     open(`<h2>Code de partie</h2><p>Copie ce code pour garder ta partie ou la reprendre sur un autre appareil. Pour en charger une, colle son code à la place.</p>
@@ -569,6 +604,19 @@
     dlg.classList.add('end'); Sound.play('discover'); persist();
     scene((el, t) => View.ending(el, S, t));
   };
+  // Première victoire contre un gardien
+  const openWin = (x, amount) => whenClosed(() => {
+    open(`<canvas class="beast"></canvas><h2>${x.name} : vaincu !</h2><p>Le passage est libre. Il reviendra après un rebirth, avec une prime en pièces.</p>
+      <ul class="loot"><li>${icon('coin')}<b>+${fmt(amount)}</b></li><li>${icon('gemme')}<b>+${x.gems}</b></li><li>${icon('oeuf')}<b>${C.guards.eggs} œuf</b></li></ul>
+      <div class="row"><button class="btn main" data-a="close">Continuer à creuser</button><button class="btn pink" data-a="egg">Ouvrir mon œuf</button></div>`, { egg: () => { questTab = 'amis'; spin = null; openQuests(); } });
+    View.guardArt(dlg.querySelector('.beast'), x.id, true); Sound.play('discover');
+  });
+  // La taupe arrive devant un gardien jamais affronté : on le présente, une fois par partie ouverte
+  const met = new Set();
+  const meet = () => {
+    const g = Core.guard(S); if (!g || S.fight || S.front !== g.at - 2 || met.has(g.id) || S.guards[g.id]) return;
+    met.add(g.id); card('Un gardien bloque la route', g.name, `${C.guards.seconds} secondes pour le vaincre. ${g.text}.`.replace('!.', '!'), el => View.guardArt(el, g.id, true)); $('disc')?.classList.add('wide');
+  };
   // Un monde ouvert attend sa première visite : on l'annonce au lancement
   const hintWorld = () => whenClosed(() => { const w = newWorld(); if (w) card('Nouveau monde', `${w.name} est ouverte`, 'Appuie sur ta profondeur, en haut, pour décoller.', el => View.moon(el)); });
   // Lance fn quand plus aucune fenêtre n'est ouverte
@@ -603,13 +651,14 @@
     const dt = Math.min(1, Math.max(0, (now - last) / 1000)); last = now;
     Core.tick(S, dt); if (!dlg.open) { dig(Math.min(dt, .1)); const ev = Core.burn(S, Math.min(dt, .1)); if (ev.length) show(ev); }
     const playing = !dlg.open && S.blocks >= 8; // pas pendant les tout premiers blocs
-    Events.step(Math.min(dt, .05), playing, S, !!S.ev);
-    if (playing) { const ev = Core.stepEvent(S, Math.min(dt, .1), !!Events.now || !!$('disc')); if (ev.length) { show(ev); refresh(); } Drops.step(Math.min(dt, .05)); }
+    if (!dlg.open) { const ev = Core.stepFight(S, Math.min(dt, .1)); if (ev.length) { show(ev); refresh(); } }
+    Events.step(Math.min(dt, .05), playing, S, !!S.ev || !!S.fight);
+    if (playing && !S.fight) { const ev = Core.stepEvent(S, Math.min(dt, .1), !!Events.now || !!$('disc')); if (ev.length) { show(ev); refresh(); } Drops.step(Math.min(dt, .05)); }
     if ((ui += dt) > .1) {
       ui = 0;
       const done = Core.checkGoal(S); if (done) { toast('Objectif atteint', `+${fmt(done.reward)}`); Sound.play('win'); }
       announce();
-      const found = Core.discover(S); if (found) reveal(found);
+      const found = Core.discover(S); if (found) reveal(found); meet();
       refresh();
     }
     if ((saveIn -= dt) < 0) { saveIn = 10; persist(); }

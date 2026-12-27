@@ -1,6 +1,6 @@
 # Filon
 
-Un jeu de minage pour navigateur et Android. On reste appuyé sur un bloc, une taupe creuse, et plus on descend, plus la roche est dure et rapporte. Toutes les minutes environ, un événement anime la mine : minerais x2, blocs explosifs, pluie de pépites... Le cœur de la Terre, à 250 m, ouvre un deuxième monde, la Lune, où la taupe saute. L'argent gagné achète des améliorations, des pouvoirs et des générateurs passifs. Un cadeau attend chaque jour, de plus en plus gros sur 7 jours.
+Un jeu de minage pour navigateur et Android. On reste appuyé sur un bloc, une taupe creuse, et plus on descend, plus la roche est dure et rapporte. Toutes les minutes environ, un événement anime la mine : minerais x2, blocs explosifs, pluie de pépites... Le cœur de la Terre, à 250 m, ouvre un deuxième monde, la Lune, où la taupe saute. Toutes les deux couches, un gardien bloque la route : un monstre à vaincre en 30 secondes en visant sa cible. L'argent gagné achète des améliorations, des pouvoirs et des générateurs passifs. Un cadeau attend chaque jour, de plus en plus gros sur 7 jours.
 
 ## Jouer en local
 

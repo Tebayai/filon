@@ -36,6 +36,8 @@ const Sound = (() => {
     event: () => { [392, 523, 659].forEach((f, i) => tone(f, f, .12, .06, 'square', i * .1)); tone(784, 784, .35, .06, 'square', .3); },
     pop: () => { puff(420, .22, .4); tone(150, 50, .18, .09, 'sine'); },
     quake: () => { puff(160, .7, .7); tone(60, 34, .6, .14, 'sine'); },
+    roar: () => { puff(700, .7, .5); tone(150, 48, .75, .16, 'sawtooth'); tone(210, 70, .6, .07, 'sawtooth', .08); },
+    clang: () => { tone(1500, 1100, .08, .04); tone(2300, 1900, .1, .03, 'triangle'); },
     nugget: () => tone(880 + Math.random() * 120, 1500, .1, .05, 'triangle'),
     win: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, f, .16, .06, 'triangle', i * .08)),
   };
@@ -43,7 +45,7 @@ const Sound = (() => {
     unlock, set: v => { on = v; },
     play: (n, arg) => {
       if (!on || !ctx || ctx.state !== 'running') return;
-      if (n === 'hit') { if (ctx.currentTime - last < .07) return; last = ctx.currentTime; }
+      if (n === 'hit' || n === 'clang') { if (ctx.currentTime - last < .07) return; last = ctx.currentTime; }
       fx[n](arg);
     },
   };
