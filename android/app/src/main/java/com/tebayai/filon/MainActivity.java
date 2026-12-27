@@ -10,6 +10,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         SplashScreen.installSplashScreen(this);
+        registerPlugin(BoutiquePlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
         // Les panneaux du jeu sont dessinés pour une taille de texte fixe.

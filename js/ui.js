@@ -14,6 +14,7 @@
   const pct = n => `${Math.round(n * 100)} %`;
   const span = s => s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.floor(s % 3600 / 60)} min` : s >= 60 ? `${Math.floor(s / 60)} min` : `${Math.floor(s)} s`;
   const app = window.Capacitor?.Plugins?.App; // seulement dans l'application Android
+  const market = window.Capacitor?.Plugins?.Boutique; // achats et vidéos : android/.../BoutiquePlugin.java
   const about = sp => sp.text.replace('{n}', sp.id === 'alien' ? C.alien.taps : C.drill); // texte d'une surprise
   // N'écrivent que ce qui change : l'interface est rafraîchie 10 fois par seconde.
   const set = (el, v) => { if (el.textContent !== v) el.textContent = v; };
@@ -360,8 +361,8 @@
   const menu = () => open(`<h2>Filon</h2>
     <dl>${C.worlds.map(w => [w, Core.visit(S, w.id)]).filter(x => x[1]).map(([w, v]) => `<dt>Record sur ${w.name.replace('La', 'la')}</dt><dd>${v.best} m</dd>`).join('')}<dt>Blocs cassés</dt><dd>${fmt(S.blocks)}</dd><dt>Argent gagné</dt><dd>${fmt(S.earned)}</dd><dt>Rebirths</dt><dd>${S.runs}</dd><dt>Gemmes roses</dt><dd>${fmt(S.gems)}</dd><dt>Diamants bleus</dt><dd>${fmt(S.blue)}</dd><dt>Temps de jeu</dt><dd>${span(S.time)}</dd></dl>
     <p>${storageOk ? `La partie s’enregistre toute seule ${app ? 'sur ce téléphone' : 'dans ce navigateur'}.` : `${app ? 'Ce téléphone' : 'Ce navigateur'} bloque l’enregistrement. Copie ton code avant de fermer.`}</p>
-    <div class="row"><button class="btn main" data-a="close">Continuer</button><button class="btn" data-a="book">Carnet de découvertes : ${C.specials.filter(x => S.seen[x.id]).length} / ${C.specials.length}</button><button class="btn" data-a="snd">Son : ${S.sound ? 'activé' : 'coupé'}</button><button class="btn" data-a="code">Copier ou charger une partie</button><button class="btn bad" data-a="wipe">Tout effacer</button></div>`,
-    { snd: () => { S.sound = !S.sound; Sound.set(S.sound); persist(); menu(); }, code: codes, wipe, book });
+    <div class="row"><button class="btn main" data-a="close">Continuer</button><button class="btn" data-a="book">Carnet de découvertes : ${C.specials.filter(x => S.seen[x.id]).length} / ${C.specials.length}</button><button class="btn" data-a="snd">Son : ${S.sound ? 'activé' : 'coupé'}</button><button class="btn" data-a="code">Copier ou charger une partie</button>${market && S.ads.day ? '<button class="btn" data-a="privacy">Pubs et confidentialité</button>' : ''}<button class="btn bad" data-a="wipe">Tout effacer</button></div>`,
+    { privacy: adPrivacy, snd: () => { S.sound = !S.sound; Sound.set(S.sound); persist(); menu(); }, code: codes, wipe, book });
   const book = () => {
     open(`<h2>Carnet de découvertes</h2><ul class="book">${C.specials.map(x => S.seen[x.id] ? `<li><canvas data-id="${x.id}"></canvas><span><b>${x.name}</b>${about(x)}</span></li>` : `<li class="no"><canvas data-id="${x.id}"></canvas><span><b>???</b>À découvrir à ${x.at} m${x.on ? ' sur la Lune' : ''}</span></li>`).join('')}</ul><h3>Gardiens</h3><ul class="book beasts">${C.guards.list.map(x => { const n = Core.beaten(S, x.id), where = `${x.at} m${x.on ? ' sur la Lune' : ''}`; return `<li class="${n ? '' : 'no'}"><canvas data-guard="${x.id}"></canvas><span><b>${n ? x.name : '???'}</b>${n ? `Vaincu ${n} fois, à ${where}` : `Il dort à ${where}`}</span></li>`; }).join('')}</ul><button class="btn main" data-a="back">Retour</button>`, { back: menu });
     dlg.querySelectorAll('canvas[data-id]').forEach(el => View.portrait(el, el.dataset.id));
@@ -377,7 +378,7 @@
     });
     $('code').value = toCode();
   };
-  const wipe = () => open('<h2>Tout effacer ?</h2><p>La partie, le record, les gemmes, les diamants, les bonus, les fossiles, les familiers et les cosmétiques seront perdus. Rien ne permet de les récupérer sans code de partie.</p><div class="row"><button class="btn main" data-a="back">Garder ma partie</button><button class="btn bad" data-a="yes">Effacer</button></div>',
+  const wipe = () => open(`<h2>Tout effacer ?</h2><p>La partie, le record, les gemmes, les diamants${market ? ', même achetés' : ''}, les bonus, les fossiles, les familiers et les cosmétiques seront perdus. Rien ne permet de les récupérer sans code de partie.</p><div class="row"><button class="btn main" data-a="back">Garder ma partie</button><button class="btn bad" data-a="yes">Effacer</button></div>`,
     { back: menu, yes: () => { swap(Core.create()); dlg.close(); } });
   $('menuBtn').addEventListener('click', menu);
 
@@ -395,9 +396,60 @@
         return `<button class="item perk${ok ? ' ok' : ''}" data-perk="${p.id}" aria-disabled="${!ok}">${icon(p.icon)}<span><strong><span>${p.name}</span><span class="lv num">Niv. ${lv}</span></strong><span class="fx">${fx}</span></span><span class="buy num">${cost === null ? 'Max' : icon('gemme') + fmt(cost)}</span></button>`;
       }).join('')}</div>`;
   };
+  // Dans l'application Android : packs en argent réel et vidéos récompensées. Absents du navigateur.
+  let prices = null, busy = null, note = ''; // prices : null pendant la demande à Google Play ; busy : « ad » ou id du pack en cours
+  const inDiamonds = () => dlg.open && !!dlg.querySelector('[data-shop=diamants][aria-selected=true]');
+  const redraw = () => { if (inDiamonds()) openShop(); };
+  const say = (text, title) => { if (inDiamonds()) { note = text; openShop(); } else whenClosed(() => toast(title || text, title ? text : '')); };
+  const askPrices = async () => {
+    if (!market || (prices && Object.keys(prices).length)) return;
+    prices = null;
+    try { prices = Object.fromEntries((await market.products({ ids: C.store.packs.map(p => p.id) })).products.map(p => [p.id, p.price])); } catch { prices = {}; }
+    redraw();
+  };
+  // L'achat n'est terminé chez Google qu'une fois les diamants enregistrés : fermer le jeu au mauvais moment ne fait rien perdre.
+  const credit = ({ purchases }) => {
+    let n = 0;
+    for (const p of purchases) { n += Core.creditPack(S, p.id, p.token, p.quantity); persist(); if (storageOk && S.paid.includes(p.token)) market.consume({ token: p.token }).catch(() => {}); }
+    if (!n) return;
+    refresh(); Sound.play('discover'); say(`+${n} diamants bleus. Merci !`, 'Achat reçu');
+  };
+  const settle = () => market?.unfinished().then(credit).catch(() => {}); // hors connexion : au prochain retour dans le jeu
+  const buyPack = async id => {
+    if (busy || !prices?.[id]) return;
+    busy = id; note = ''; Sound.unlock(); redraw();
+    let text = '';
+    try { if ((await market.buy({ id })).state === 'pending') text = 'Paiement en attente. Tes diamants arriveront dès qu’il sera validé.'; }
+    catch (e) { if (e.code === 'possede') settle(); else text = 'L’achat n’a pas abouti. Réessaie plus tard.'; }
+    busy = null; if (text) say(text); else redraw();
+  };
+  const watchAd = async () => {
+    if (busy || !Core.adsLeft(S, today())) return;
+    busy = 'ad'; note = ''; Sound.unlock(); redraw();
+    let text;
+    try {
+      const n = (await market.watch()).earned ? Core.rewardAd(S, today()) : 0;
+      if (n) { persist(); refresh(); Sound.play('win'); }
+      text = n ? `+${n} diamant${n > 1 ? 's bleus' : ' bleu'} !` : 'Vidéo arrêtée avant la fin, pas de diamant cette fois.';
+    } catch { text = 'Pas de vidéo disponible pour le moment. Réessaie plus tard.'; }
+    busy = null; say(text);
+  };
+  const adPrivacy = async () => {
+    dlg.close();
+    try { if (!(await market.privacy()).shown) toast('Rien à régler', 'Ton pays ne demande pas ce choix'); } catch { toast('Indisponible', 'Vérifie ta connexion'); }
+  };
+  market?.addListener('purchase', credit);
+  const realShop = () => {
+    const left = Core.adsLeft(S, today()), { ad, packs } = C.store, sold = packs.filter(p => prices?.[p.id]);
+    return `${note ? `<p class="note" role="status">${note}</p>` : ''}
+      <div class="perks"><button class="item perk own" data-ad aria-disabled="${!left || !!busy}">${icon('video')}<span><strong>Regarder une vidéo</strong><span class="fx">${busy === 'ad' ? 'Chargement…' : left ? `Encore ${left} aujourd’hui` : `Prochaine dans ${span(untilMidnight())}`}</span></span><span class="buy num">${left ? `${icon('diamant')}+${ad.blue}` : 'Fait'}</span></button></div>
+      <h3>Packs de diamants</h3>${sold.length ? `<div class="perks">${sold.map(p => `<button class="item perk own" data-pack="${p.id}" aria-disabled="${!!busy}">${icon('diamant')}<span><strong>${p.name}</strong><span class="fx">${p.blue} diamants bleus</span></span><span class="buy num">${busy === p.id ? '…' : prices[p.id]}</span></button>`).join('')}</div>`
+        : `<p>${prices ? 'Les packs ne sont pas disponibles. Vérifie ta connexion, puis rouvre cet onglet.' : 'Chargement des prix…'}</p>`}
+      <h3>Échanger des gemmes</h3>`;
+  };
   const blueShop = () => {
     const most = Math.floor(S.gems / C.blueRate), offers = [1, 5]; if (most > 1 && most !== 5) offers.push(most);
-    return `<div class="rebirth blue"><strong>${C.blueRate} gemmes roses = 1 diamant bleu</strong><p>Les diamants bleus achètent les cosmétiques. L’échange ne marche que dans ce sens.</p></div>
+    return `${market ? realShop() : ''}<div class="rebirth blue"><strong>${C.blueRate} gemmes roses = 1 diamant bleu</strong><p>Les diamants bleus achètent les cosmétiques. L’échange ne marche que dans ce sens.</p></div>
       <div class="perks">${offers.map(n => { const ok = n <= most;
         return `<button class="item perk${ok ? ' ok' : ''}" data-blue="${n}" aria-disabled="${!ok}">${icon('diamant')}<span><strong>${fmt(n)} diamant${n > 1 ? 's bleus' : ' bleu'}</strong><span class="fx">${n === most && n !== 1 && n !== 5 ? 'Tout échanger' : ok ? 'Échanger' : `Il te manque ${fmt(n * C.blueRate - S.gems)} gemmes`}</span></span><span class="buy num">${icon('gemme')}${fmt(n * C.blueRate)}</span></button>`; }).join('')}</div>`;
   };
@@ -427,9 +479,11 @@
   };
   const done = (sel, sound) => { Sound.unlock(); Sound.play(sound); persist(); refresh(); openShop(); const el = dlg.querySelector(sel); el?.focus(); el?.classList.add('bump'); };
   dlg.addEventListener('click', e => {
-    const b = e.target.closest('[data-shop],[data-perk],[data-blue],[data-look],[data-mega]'); if (!b) return;
-    const { shop, perk, blue, kind, look, mega } = b.dataset;
-    if (shop) { shopTab = shop; openShop(); dlg.scrollTop = 0; dlg.querySelector(`[data-shop=${shop}]`).focus(); }
+    const b = e.target.closest('[data-shop],[data-perk],[data-blue],[data-look],[data-mega],[data-pack],[data-ad]'); if (!b) return;
+    const { shop, perk, blue, kind, look, mega, pack, ad } = b.dataset;
+    if (ad !== undefined) watchAd();
+    else if (pack) buyPack(pack);
+    else if (shop) { shopTab = shop; note = ''; if (shop === 'diamants') askPrices(); openShop(); dlg.scrollTop = 0; dlg.querySelector(`[data-shop=${shop}]`).focus(); }
     else if (perk) { if (Core.buyPerk(S, perk)) done(`[data-perk=${perk}]`, 'win'); }
     else if (blue) { if (Core.buyBlue(S, +blue)) done(`[data-blue="${blue}"]`, 'win'); }
     else if (mega) { const got = Core.wearMega(S, mega); if (got) done(`[data-mega=${mega}]`, got === 'bought' ? 'discover' : 'buy'); }
@@ -445,7 +499,7 @@
       go: () => { const s = Core.rebirth(S); if (!s) return; swap(s); View.flash(); Sound.play('discover'); shopTab = 'rebirth'; openShop(); if (S.runs === 1) hintEgg(); },
     });
   };
-  $('shopBtn').addEventListener('click', openShop); $('presBtn').addEventListener('click', openShop);
+  for (const id of ['shopBtn', 'presBtn']) $(id).addEventListener('click', () => { note = ''; if (shopTab === 'diamants') askPrices(); openShop(); });
 
   // --- Quête du jour et succès ---
   const today = () => { const d = new Date(), z = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`; };
@@ -667,7 +721,8 @@
   };
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { release(); persist(); return; }
-    welcome(Core.offline(S, Date.now())); offerLogin(); last = performance.now(); refresh(); // l'onglet caché ne tourne pas : on rattrape ici
+    const away = Core.offline(S, Date.now()); if (!busy) { welcome(away); offerLogin(); } settle(); // busy : retour d'une vidéo ou d'un achat
+    last = performance.now(); refresh(); // l'onglet caché ne tourne pas : on rattrape ici
   });
   addEventListener('pagehide', persist);
 
@@ -680,7 +735,7 @@
     S = s || Core.create();
     const away = Core.offline(S, Date.now()), late = Core.daily(S, today());
     if (late) toast('Quête d’hier récupérée', `+${late} gemmes roses`);
-    View.home(S); Sound.set(S.sound); setQty(1); persist(); welcome(away); offerLogin(); hintEgg(); hintWorld();
+    View.home(S); Sound.set(S.sound); setQty(1); persist(); welcome(away); offerLogin(); hintEgg(); hintWorld(); settle();
     last = performance.now(); requestAnimationFrame(frame);
     if (location.hash === '#test') window.__filon = { get S() { return S; }, Events, Drops, View, Core, swap, start: id => { show(Core.startEvent(S, id)); refresh(); } }; // pour les tests automatiques
   };

@@ -247,6 +247,16 @@ const CONFIG = {
   // Prix d'un bonus : cost x (niveau + 1). step : gain par niveau.
   rebirth: { depth: 75, from: 50, gems: 3, power: 1.6 },
   blueRate: 10, // gemmes roses pour 1 diamant bleu
+  // Seulement dans l'application Android. packs : id du produit dans la Play Console, qui fixe aussi le prix. blue : diamants bleus reçus.
+  // ad : diamants par vidéo regardée jusqu'au bout, et vidéos par jour.
+  store: {
+    packs: [
+      { id: 'diamants_petit', name: 'Poignée', blue: 3 },
+      { id: 'diamants_moyen', name: 'Bourse',  blue: 8 },
+      { id: 'diamants_grand', name: 'Coffre',  blue: 18 }, // de quoi acheter tous les cosmétiques
+    ],
+    ad: { blue: 1, perDay: 2 },
+  },
   // Cosmétiques, en diamants bleus, sans effet sur le jeu. Le premier de chaque liste est offert.
   skins: [
     { id: 'base',    name: 'Classique', cost: 0, fur: '#5A4A78', belly: '#8875A8', helmet: '#FFC531', brim: '#E09A12' },

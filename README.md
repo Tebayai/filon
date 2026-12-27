@@ -18,10 +18,11 @@ Au clavier : flèches pour viser, espace pour creuser, `1` `2` pour les pouvoirs
 | `js/ui.js` | Panneaux, commandes et boucle principale |
 | `js/events.js` | Bonus qui rebondissent à l'écran |
 | `js/drops.js` | Pépites et voleur des événements de la mine |
+| `android/.../BoutiquePlugin.java` | Achats Google Play et vidéos récompensées, seulement sur Android |
 | `js/audio.js` | Sons synthétisés |
 | `css/style.css` | Styles |
 | `fonts/` | Police Rubik (licence OFL), pour jouer hors connexion |
-| `android/` | Projet Android, qui embarque les fichiers ci-dessus sans les modifier |
+| `android/` | Projet Android, qui embarque le jeu sans le modifier |
 
 La partie est enregistrée dans le navigateur (`localStorage`). Le menu du jeu fournit un code pour la déplacer.
 
@@ -36,5 +37,13 @@ npx cap open android
 ```
 
 Le bouton « Run » d'Android Studio lance le jeu sur un téléphone branché.
+
+### Achats et vidéos
+
+Les packs de diamants bleus et la récompense des vidéos se règlent dans `store`, dans `js/config.js`. Chaque pack doit exister dans la Play Console, comme produit ponctuel avec le même identifiant. C'est là que se règle le prix.
+
+Les deux identifiants AdMob se placent en haut de `android/app/build.gradle`. Tant qu'ils sont vides, l'application montre les pubs de test de Google : ne la publie pas dans cet état. La version de développement ne montre toujours que des pubs de test.
+
+### Envoyer une version
 
 Pour une version à envoyer sur le Play Store, place la clé de signature et `keystore.properties` dans `android/`, augmente `versionCode` dans `android/app/build.gradle`, puis lance `./gradlew bundleRelease` dans `android/`. La clé ne doit jamais être ajoutée au dépôt.
