@@ -15,7 +15,10 @@
   const span = s => s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.floor(s % 3600 / 60)} min` : s >= 60 ? `${Math.floor(s / 60)} min` : `${Math.floor(s)} s`;
   const app = window.Capacitor?.Plugins?.App; // seulement dans l'application Android
   const about = sp => sp.text.replace('{n}', sp.id === 'alien' ? C.alien.taps : C.drill); // texte d'une surprise
+  // N'écrivent que ce qui change : l'interface est rafraîchie 10 fois par seconde.
   const set = (el, v) => { if (el.textContent !== v) el.textContent = v; };
+  const attr = (el, k, v) => { if (el.getAttribute(k) !== String(v)) el.setAttribute(k, v); };
+  const hide = (el, v) => { if (el.hidden !== v) el.hidden = v; };
 
   let S, want = 1, pointer = null, keyAim = null, keyDig = false, target = null, acc = 0, idle = 0, robot = false, storageOk = true;
 
@@ -43,14 +46,14 @@
   };
   const priceTag = (o, q) => {
     const ok = q.n > 0 && S.money >= q.cost;
-    o.el.classList.toggle('ok', ok); o.el.setAttribute('aria-disabled', !ok);
+    o.el.classList.toggle('ok', ok); attr(o.el, 'aria-disabled', !ok);
     set(o.price, q.n ? fmt(q.cost) : 'Max'); set(o.small, q.n > 1 ? `x${q.n}` : '');
     o.em.style.transform = `scaleX(${q.n ? Math.min(1, S.money / q.cost) : 0})`;
     return ok;
   };
   // Bandeau de l'événement en cours, à la place de l'objectif
   const refreshEvent = () => {
-    const el = $('event'), v = S.ev; $('goal').hidden = !!v; el.hidden = !v; if (!v) return;
+    const el = $('event'), v = S.ev; hide($('goal'), !!v); hide(el, !v); if (!v) return;
     const e = Core.mineEvent(v.id);
     if (el.dataset.id !== v.id) { el.dataset.id = v.id; el.style.setProperty('--c', e.c); $('eventIcon').innerHTML = icon(e.icon); set($('eventName'), e.name); }
     set($('eventText'), e.text.replace('{n}', v.need));
@@ -66,15 +69,15 @@
     if ($('boosts').dataset.key !== key) { $('boosts').dataset.key = key; $('boosts').innerHTML = on.map(e => `<span>${icon('ev-' + e.id)}<b></b></span>`).join(''); }
     on.forEach((e, i) => set($('boosts').children[i].lastChild, `${e.id === 'piece' ? 'Gains' : 'Cadence'} x${e.mult} : ${Math.ceil(S.active[e.id])} s`));
     set($('depth'), `${Core.depth(S)} m`); set($('layer'), Core.layer(S, S.front + 1).name);
-    $('worldIcon').setAttribute('href', S.world === 'lune' ? '#i-lune' : '#i-monde');
+    attr($('worldIcon'), 'href', S.world === 'lune' ? '#i-lune' : '#i-monde');
     $('mapBtn').classList.toggle('dot', !!newWorld());
     const o = Core.goal(S), have = Math.min(o.have(S), o.need);
     refreshEvent();
     set($('goalText'), o.text); set($('goalNum'), `${have} / ${o.need}`);
     document.querySelector('#goal .fill').style.transform = `scaleX(${have / o.need})`;
 
-    const auto = $('autoBtn'); auto.hidden = !S.perks.auto; $('powers').classList.toggle('three', !auto.hidden);
-    auto.classList.toggle('on', S.auto); auto.setAttribute('aria-pressed', S.auto); auto.setAttribute('aria-label', 'Minage auto'); set(auto.lastChild, S.auto ? 'Activé' : 'Coupé');
+    const auto = $('autoBtn'); hide(auto, !S.perks.auto); $('powers').classList.toggle('three', !auto.hidden);
+    auto.classList.toggle('on', S.auto); attr(auto, 'aria-pressed', S.auto); attr(auto, 'aria-label', 'Minage auto'); set(auto.lastChild, S.auto ? 'Activé' : 'Coupé');
 
     let any = false;
     for (const r of upRows) {
@@ -86,7 +89,7 @@
     any = false; let next = null;
     for (const r of genRows) {
       const n = S.gen[r.x.id], vis = Core.genVisible(S, r.x);
-      r.el.hidden = !vis; r.el.style.display = vis ? '' : 'none';
+      hide(r.el, !vis); r.el.style.display = vis ? '' : 'none';
       if (!vis) { next ??= r.x; continue; }
       const q = Core.genQuote(S, r.x.id, want);
       any = priceTag(r, q) || any;
@@ -105,7 +108,7 @@
     $('questBtn').classList.toggle('dot', Core.rewards(S) + S.fam.free > 0 || Core.loginReady(S, today()));
     for (const { p, el, cd, stock, cost } of powEls) {
       const a = S.active[p.id] || 0, k = S.cool[p.id] || 0, ok = Core.canPower(S, p.id);
-      el.classList.toggle('ok', ok && !a); el.classList.toggle('on', a > 0); el.classList.toggle('wait', a > 0 || k > 0); el.setAttribute('aria-disabled', !ok);
+      el.classList.toggle('ok', ok && !a); el.classList.toggle('on', a > 0); el.classList.toggle('wait', a > 0 || k > 0); attr(el, 'aria-disabled', !ok);
       set(stock, S.stock[p.id] ? String(S.stock[p.id]) : '');
       set(cost, a ? `${Math.ceil(a)} s` : k ? `${Math.ceil(k)} s` : S.stock[p.id] ? 'Gratuit' : fmt(Core.powerCost(S, p.id)));
       cd.style.transform = `scaleY(${a ? 0 : k / p.cooldown})`;
